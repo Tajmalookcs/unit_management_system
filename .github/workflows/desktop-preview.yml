@@ -1,0 +1,53 @@
+name: Desktop preview (Windows)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - ".github/workflows/desktop-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install MAUI workload
+        run: dotnet workload install maui-windows
+
+      - name: Build desktop app
+        run: >
+          dotnet publish src/Ums.App/Ums.App.csproj -c Release -f net10.0-windows10.0.19041.0
+          -r win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true
+          -o out/UMS
+
+      - name: Zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path out/UMS/* -DestinationPath out/UMS-desktop-preview.zip
+          Get-Item out/UMS-desktop-preview.zip | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UMS-desktop-preview
+          path: out/UMS-desktop-preview.zip
+
+      - name: Publish to "desktop-preview" release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete desktop-preview --yes --cleanup-tag || true
+          gh release create desktop-preview out/UMS-desktop-preview.zip \
+            --title "Desktop preview (latest)" \
+            --notes "Windows preview build from ${GITHUB_SHA::7}. Unzip and run Ums.App.exe." \
+            --prerelease

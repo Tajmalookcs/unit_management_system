@@ -1,0 +1,25 @@
+name: Build check (branches)
+
+# Builds the desktop app on work branches without publishing anything,
+# so mistakes are found before they reach main (whose build replaces the preview download).
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "src/**"
+      - ".github/workflows/build-check.yml"
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet workload install maui-windows
+      - name: Build desktop app
+        run: >
+          dotnet build src/Ums.App/Ums.App.csproj -c Release -f net10.0-windows10.0.19041.0
+          -r win-x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true

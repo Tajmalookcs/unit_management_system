@@ -1,0 +1,19 @@
+# Changelog
+
+## 7 Dec 2026
+
+### Phase 1: Core (approved plan)
+- New solution like retail_shop: `Ums.Core` (models), `Ums.Data` (EF Core + SQLite), `Ums.App` (.NET MAUI, Windows).
+- First start: enter office details and create the Admin login.
+- Login with "Remember me on this PC", change password, log out.
+- Units: DAK, Record and Tax Liability are created on first start; the Admin can add, change, switch off or delete units.
+- Each unit has its own menu item and screen (details, staff; its registers come in the next phases).
+- Users: name, designation, role (Admin / Officer / Clerk) and unit. Officers and clerks see only their own unit.
+- Dashboard: counts (units, users, logins and changes today) and the units.
+- Audit log: every login and every change to units, users and settings, with search.
+- Backup: one click saves a full copy to `Documents\UMS Backups`.
+- GitHub Actions: build check on branches; `main` publishes "Desktop preview (latest)".
+
+### Decisions
+- Units: DAK (receipt / despatch), Record (files), Tax Liability (FBR field formation).
+- Technology: same as retail_shop. One PC with SQLite for now; LAN (SQL Server Express on a main PC) later when the user says so.

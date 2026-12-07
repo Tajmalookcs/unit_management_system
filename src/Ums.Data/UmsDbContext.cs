@@ -1,0 +1,137 @@
+using Microsoft.EntityFrameworkCore;
+using Ums.Core.Models;
+
+namespace Ums.Data;
+
+public class UmsDbContext : DbContext
+{
+    private readonly string _deviceId;
+    private readonly string _userName;
+
+    public UmsDbContext(DbContextOptions<UmsDbContext> options, string deviceId = "", string userName = "") : base(options)
+    {
+        _deviceId = deviceId;
+        _userName = userName;
+    }
+
+    public DbSet<Unit> Units => Set<Unit>();
+    public DbSet<User> Users => Set<User>();
+    public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
+    public DbSet<Setting> Settings => Set<Setting>();
+
+    /// <summary>
+    /// Creates a context for a local SQLite file (phase 1: one PC).
+    /// Later, for the LAN, only this provider changes (SQL Server Express on the main PC).
+    /// </summary>
+    public static UmsDbContext CreateSqlite(string dbPath, string deviceId, string userName)
+    {
+        var options = new DbContextOptionsBuilder<UmsDbContext>()
+            .UseSqlite($"Data Source={dbPath}")
+            .Options;
+        return new UmsDbContext(options, deviceId, userName);
+    }
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder builder)
+    {
+        // SQLite has no decimal type; store as REAL so totals can be summed in the database
+        // (tax amounts in later phases).
+        builder.Properties<decimal>().HaveConversion<double>();
+    }
+
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        // Soft-deleted rows are hidden from normal queries.
+        b.Entity<Unit>().HasQueryFilter(e => !e.IsDeleted);
+        b.Entity<User>().HasQueryFilter(e => !e.IsDeleted);
+
+        b.Entity<Unit>().HasIndex(u => u.Code);
+        b.Entity<User>().HasIndex(u => u.Username);
+        b.Entity<AuditEntry>().HasIndex(a => a.At);
+        b.Entity<Setting>().HasKey(s => s.Key);
+    }
+
+    /// <summary>Stamps time / device fields, turns deletes into soft deletes and writes the audit log.</summary>
+    private void BeforeSave()
+    {
+        var now = DateTime.UtcNow;
+
+        foreach (var entry in ChangeTracker.Entries<Setting>()
+                     .Where(e => e.State is EntityState.Added or EntityState.Modified).ToList())
+            entry.Entity.UpdatedAt = now;
+
+        var changed = ChangeTracker.Entries<BaseEntity>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .ToList();
+
+        foreach (var entry in changed)
+        {
+            string action = entry.State switch
+            {
+                EntityState.Added => "Added",
+                EntityState.Deleted => "Deleted",
+                _ => "Changed"
+            };
+            if (entry.State == EntityState.Deleted)
+            {
+                // Never hard-delete office records; mark them instead.
+                entry.State = EntityState.Modified;
+                entry.Entity.IsDeleted = true;
+            }
+            else if (entry.State == EntityState.Modified && entry.Entity.IsDeleted)
+            {
+                action = "Deleted";
+            }
+
+            entry.Entity.UpdatedAt = now;
+            if (entry.State == EntityState.Added && string.IsNullOrEmpty(entry.Entity.DeviceId))
+                entry.Entity.DeviceId = _deviceId;
+
+            // Login stamps alone ("last login", "remember me") are not worth an audit line.
+            if (action == "Changed" && entry.Entity is User && OnlyLoginFieldsChanged(entry)) continue;
+
+            AuditLog.Add(new AuditEntry
+            {
+                At = DateTime.Now,
+                UserName = _userName,
+                Action = action,
+                Entity = entry.Entity.GetType().Name,
+                EntityId = entry.Entity.Id,
+                Details = Describe(entry.Entity)
+            });
+        }
+    }
+
+    private static readonly HashSet<string> LoginFields = new()
+    {
+        nameof(User.LastLogin), nameof(User.RememberTokenHash), nameof(BaseEntity.UpdatedAt)
+    };
+
+    private static bool OnlyLoginFieldsChanged(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry entry) =>
+        entry.Properties.Where(p => p.IsModified).All(p => LoginFields.Contains(p.Metadata.Name));
+
+    /// <summary>A short readable name for the audit log (never a password).</summary>
+    private static string Describe(BaseEntity e) => e switch
+    {
+        Unit u => $"{u.Name} ({u.Code})",
+        User u => $"{u.DisplayName} (@{u.Username}, {u.Role})",
+        _ => e.Id.ToString()
+    };
+
+    /// <summary>Adds a free-form line to the audit log (e.g. login, backup). Saved with the next SaveChanges.</summary>
+    public void Audit(string action, string entity, string details)
+    {
+        AuditLog.Add(new AuditEntry { At = DateTime.Now, UserName = _userName, Action = action, Entity = entity, Details = details });
+    }
+
+    public override int SaveChanges()
+    {
+        BeforeSave();
+        return base.SaveChanges();
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        BeforeSave();
+        return base.SaveChangesAsync(cancellationToken);
+    }
+}

@@ -1,0 +1,21 @@
+## .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userprefs
+*.DotSettings.user
+packages/
+TestResults/
+*.msix
+AppPackages/
+
+## Local databases and backups
+*.db
+*.db-shm
+*.db-wal
+
+## Downloaded preview builds
+UMS-desktop-preview/
+*.zip

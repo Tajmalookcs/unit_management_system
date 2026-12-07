@@ -1,0 +1,38 @@
+# Unit Management System — Handover Summary (for a new chat)
+
+_Last updated: 7 Dec 2026 (phase 1 core built)._ Full decisions are in `docs/PROJECT.md`, change history in `docs/CHANGELOG.md`.
+
+## 1. What we are building
+A Windows desktop app for the units of a government office (FBR field formation): DAK, Record, Tax Liability.
+- Repo: **https://github.com/Tajmalookcs/unit_management_system** (branch `main`).
+- Local folder on the user's PC: `D:\Claude_Projects\unit_management_system`.
+- Technology copied from **https://github.com/Tajmalookcs/retail_shop**.
+
+## 2. Working rules (always follow)
+1. **Plan first, wait for approval, then build.** Never change code without an approved plan.
+2. Keep decisions in `docs/PROJECT.md`, log every change in `docs/CHANGELOG.md`.
+3. Reply in simple, clear English.
+
+## 3. Technology
+| Part | Choice |
+|---|---|
+| Language / UI | C# (.NET 10), .NET MAUI (Windows), UI written in C# (no XAML pages) |
+| Database | SQLite + EF Core (`ums.db` in the app data folder). `EnsureCreated` + `SchemaUpgrade` (no migrations). |
+| Builds | GitHub Actions (no local .NET SDK in the cloud workspace) |
+
+## 4. Repository layout
+```
+src/Ums.Core/Models/Entities.cs   Unit, User, Roles, AuditEntry, Setting
+src/Ums.Data/UmsDbContext.cs      soft delete, time stamps, automatic audit log
+src/Ums.Data/SchemaUpgrade.cs     adds new tables/columns on start
+src/Ums.App/
+  App.cs, AppShell.cs (side menu: Dashboard, one item per unit, System), MauiProgram.cs
+  Data/   Db, AppSettings, Auth (users/login), OfficeService (units, dashboard, audit, backup), Log
+  Pages/  Common (BasePage, FormPage, ListPage, HubPage), LoginPage (+ first-run setup),
+          UnitPages (Dashboard, UnitPage, UnitsPage), UsersPage, SystemPages (Settings, Audit Log, Backup)
+  UI/Ui.cs  colours and building blocks (from retail_shop)
+.github/workflows/  build-check (branches), desktop-preview (main → release)
+```
+
+## 5. Next
+Phase 2: DAK registers. Agree the fields with the user first (ask for their existing register / Excel columns).
