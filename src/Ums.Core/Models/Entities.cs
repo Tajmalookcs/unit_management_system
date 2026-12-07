@@ -110,6 +110,66 @@ public class UserUnit
     public Guid UnitId { get; set; }
 }
 
+// ---------------------------------------------------------------- Taxpayers (shared by Record and Tax Liability)
+
+/// <summary>A taxpayer of one unit. At least one of CNIC, NTN or STRN is required.</summary>
+public class Taxpayer : BaseEntity
+{
+    public Guid UnitId { get; set; }
+    /// <summary>13 digits, stored without dashes.</summary>
+    public string Cnic { get; set; } = string.Empty;
+    public string Ntn { get; set; } = string.Empty;
+    /// <summary>13 digits.</summary>
+    public string Strn { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string BusinessName { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
+    /// <summary>Free text, e.g. Active, Inactive, Non-filer.</summary>
+    public string Status { get; set; } = string.Empty;
+
+    /// <summary>CNIC / NTN / STRN that are filled in, for lists.</summary>
+    public string Numbers => string.Join(" · ", new[]
+    {
+        Cnic.Length > 0 ? "CNIC " + Cnic : "",
+        Ntn.Length > 0 ? "NTN " + Ntn : "",
+        Strn.Length > 0 ? "STRN " + Strn : ""
+    }.Where(x => x.Length > 0));
+}
+
+// ---------------------------------------------------------------- Record (files)
+
+public static class FileTypes
+{
+    public const string Misc = "Misc. file";
+    public const string Taxpayer = "Taxpayer file";
+}
+
+/// <summary>A file of one unit: a Misc. file (title) or a Taxpayer file (linked taxpayer).</summary>
+public class OfficeFile : BaseEntity
+{
+    public Guid UnitId { get; set; }
+    public string FileNo { get; set; } = string.Empty;
+    public string FileType { get; set; } = FileTypes.Misc;
+    /// <summary>Misc. file: title / subject.</summary>
+    public string Title { get; set; } = string.Empty;
+    /// <summary>Taxpayer file: the taxpayer.</summary>
+    public Guid? TaxpayerId { get; set; }
+    /// <summary>Free text: status of a Misc. file, or Short File Status of a Taxpayer file.</summary>
+    public string Status { get; set; } = string.Empty;
+}
+
+/// <summary>A file given to someone; open until it is returned.</summary>
+public class FileMovement : BaseEntity
+{
+    public Guid FileId { get; set; }
+    /// <summary>Who took the file (name / designation / section).</summary>
+    public string TakenBy { get; set; } = string.Empty;
+    public DateTime TakenOn { get; set; } = DateTime.Today;
+    public string Remarks { get; set; } = string.Empty;
+    public DateTime? ReturnedOn { get; set; }
+    public string ReturnRemarks { get; set; } = string.Empty;
+}
+
 // ---------------------------------------------------------------- System
 
 /// <summary>One line in the audit log: who changed what, and when. Written automatically on every save.</summary>

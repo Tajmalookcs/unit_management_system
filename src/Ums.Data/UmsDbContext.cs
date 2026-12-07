@@ -17,6 +17,9 @@ public class UmsDbContext : DbContext
     public DbSet<Unit> Units => Set<Unit>();
     public DbSet<User> Users => Set<User>();
     public DbSet<UserUnit> UserUnits => Set<UserUnit>();
+    public DbSet<Taxpayer> Taxpayers => Set<Taxpayer>();
+    public DbSet<OfficeFile> Files => Set<OfficeFile>();
+    public DbSet<FileMovement> FileMovements => Set<FileMovement>();
     public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
     public DbSet<Setting> Settings => Set<Setting>();
 
@@ -44,6 +47,14 @@ public class UmsDbContext : DbContext
         // Soft-deleted rows are hidden from normal queries.
         b.Entity<Unit>().HasQueryFilter(e => !e.IsDeleted);
         b.Entity<User>().HasQueryFilter(e => !e.IsDeleted);
+        b.Entity<Taxpayer>().HasQueryFilter(e => !e.IsDeleted);
+        b.Entity<OfficeFile>().HasQueryFilter(e => !e.IsDeleted);
+        b.Entity<FileMovement>().HasQueryFilter(e => !e.IsDeleted);
+        b.Entity<Taxpayer>().Ignore(t => t.Numbers);
+        b.Entity<Taxpayer>().HasIndex(t => t.UnitId);
+        b.Entity<OfficeFile>().HasIndex(f => f.UnitId);
+        b.Entity<OfficeFile>().HasIndex(f => f.TaxpayerId);
+        b.Entity<FileMovement>().HasIndex(m => m.FileId);
 
         b.Entity<Unit>().HasIndex(u => u.Code);
         b.Entity<User>().HasIndex(u => u.Username);
@@ -119,6 +130,9 @@ public class UmsDbContext : DbContext
     {
         Unit u => $"{u.Name} ({u.Code})",
         User u => $"{u.DisplayName} (@{u.Username}, {u.Role})",
+        Taxpayer t => $"{t.Name} ({t.Numbers})",
+        OfficeFile f => $"File {f.FileNo} ({f.FileType})",
+        FileMovement m => m.ReturnedOn == null ? $"File given to {m.TakenBy}" : $"File returned by {m.TakenBy}",
         _ => e.Id.ToString()
     };
 

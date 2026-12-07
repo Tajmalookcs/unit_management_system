@@ -71,9 +71,9 @@ PDF and Excel per app and unit; an office summary for the Admin. Officers see th
 | Step | What | Status |
 |---|---|---|
 | 0 | Core: setup, login, users, audit log, backup | **Done** |
-| 1 | Units with app ticks, unit dashboard with app tiles, rights groundwork (CreatedBy) | **Done – in review** |
-| 2 | Taxpayers + Record (files, file movement) | Next (plan first) |
-| 3 | Tax Liability (liabilities, payments, balance) | Planned |
+| 1 | Units with app ticks, unit dashboard with app tiles, rights groundwork (CreatedBy) | **Done** |
+| 2 | Taxpayers + Record (files, file movement) | **Done – in review** |
+| 3 | Tax Liability (liabilities, payments, balance) | Next (plan first) |
 | 4 | DAK (receipt and despatch registers) | Planned |
 | 5 | Reports (PDF / Excel) | Planned |
 | 6 | LAN (several PCs) | When the user says so |

@@ -1,0 +1,310 @@
+using Ums.App.Data;
+using Ums.App.UI;
+using Ums.Core.Models;
+
+namespace Ums.App.Pages;
+
+/// <summary>Taxpayers of one unit (shared by Record and Tax Liability): add, edit, search.</summary>
+public class TaxpayersPage : BasePage
+{
+    private readonly Guid _unitId;
+    private string _search = "";
+
+    public TaxpayersPage(Guid unitId) : base("Taxpayers")
+    {
+        _unitId = unitId;
+    }
+
+    protected override string BarTitle => $"{OfficeService.FindUnit(_unitId)?.Name} › Taxpayers";
+
+    protected override void Build()
+    {
+        var unit = OfficeService.FindUnit(_unitId);
+        if (unit == null || !Auth.CanSee(unit))
+        {
+            Add(Ui.H1("Taxpayers"));
+            Add(Ui.Small("This unit is not available to you."));
+            return;
+        }
+        Add(Ui.H1($"Taxpayers · {unit.Name}"));
+        Add(Ui.Small("One list for this unit, used by Record and Tax Liability. At least one of CNIC, NTN or STRN is needed."));
+        Add(Ui.Pill("+ Add taxpayer", async (_, _) => await Go(TaxpayerForms.Form(_unitId, null))));
+
+        var search = Ui.Input("Search by name, business, CNIC, NTN or STRN");
+        search.Text = _search;
+        search.Completed += (_, _) => { _search = search.Text ?? ""; Redraw(); };
+        Add(Ui.SearchBox(search));
+
+        var list = RecordService.Taxpayers(_unitId, _search);
+        Add(Ui.Small(_search.Length > 0 ? $"{list.Count} found" : $"{list.Count} taxpayers"));
+        foreach (var t in list)
+        {
+            var tp = t;
+            var sub = string.Join(" · ", new[] { t.BusinessName, t.Numbers }.Where(x => x.Length > 0));
+            Add(Ui.Row(new RowData(t.Name, sub, "", t.Status.Length > 0 ? t.Status : null), () => Go(TaxpayerForms.Form(_unitId, tp))));
+        }
+    }
+}
+
+/// <summary>Add / edit taxpayer form (used from Taxpayers and from a Taxpayer file).</summary>
+public static class TaxpayerForms
+{
+    public static void Fields(FormPage f, Taxpayer? t, string prefix = "")
+    {
+        f.Text(prefix + "cnic", "CNIC", "13 digits, e.g. 17301-1234567-1", Keyboard.Numeric, t?.Cnic);
+        f.Text(prefix + "ntn", "NTN", "7 to 9 characters", value: t?.Ntn);
+        f.Text(prefix + "strn", "STRN", "13 digits", Keyboard.Numeric, t?.Strn);
+        f.Text(prefix + "name", "Name", "Taxpayer's name", value: t?.Name);
+        f.Text(prefix + "business", "Business name", "Optional", value: t?.BusinessName);
+        f.Text(prefix + "address", "Address", "Optional", value: t?.Address);
+    }
+
+    public static RecordService.TaxpayerInput Read(FormPage f, string status, string prefix = "") => new(
+        f.Get(prefix + "cnic"), f.Get(prefix + "ntn"), f.Get(prefix + "strn"), f.Get(prefix + "name"),
+        f.Get(prefix + "business"), f.Get(prefix + "address"), status);
+
+    public static Page Form(Guid unitId, Taxpayer? t)
+    {
+        bool canEdit = t == null || Auth.CanEdit(t);
+        return new FormPage(t == null ? "Add taxpayer" : t.Name, f =>
+        {
+            if (!canEdit) f.Note("A Clerk can change only the entries they made. You can view this taxpayer.");
+            Fields(f, t);
+            f.Text("status", "Taxpayer status", "e.g. Active, Inactive, Non-filer", value: t?.Status);
+            if (t != null) f.Note($"Added by {t.CreatedBy} on {t.CreatedAt.ToLocalTime():d MMM yyyy}.");
+        }, t == null ? "Save taxpayer" : "Save changes", f =>
+        {
+            RecordService.SaveTaxpayer(unitId, t?.Id, Read(f, f.Get("status")), f.Confirmed);
+            return null;
+        }, t == null || !canEdit ? null : () => RecordService.DeleteTaxpayer(t.Id));
+    }
+}
+
+/// <summary>The Record app of one unit: files register with search, filter and file movement.</summary>
+public class RecordPage : BasePage
+{
+    private readonly Guid _unitId;
+    private string _search = "";
+    private string _filter = RecordService.Filters.All;
+
+    public RecordPage(Guid unitId) : base(UnitApps.Record)
+    {
+        _unitId = unitId;
+    }
+
+    protected override string BarTitle => $"{OfficeService.FindUnit(_unitId)?.Name} › Record";
+
+    protected override void Build()
+    {
+        var unit = OfficeService.FindUnit(_unitId);
+        if (unit == null || !Auth.CanSee(unit) || !UnitApps.Of(unit).Contains(UnitApps.Record))
+        {
+            Add(Ui.H1("Record"));
+            Add(Ui.Small("This app is not available to you in this unit."));
+            return;
+        }
+
+        var head = new HorizontalStackLayout { Spacing = 12 };
+        head.Add(Ui.Icon(AppShell.AppIcon(UnitApps.Record), 26, Ui.AppBlue));
+        head.Add(Ui.H1($"Record · {unit.Name}"));
+        Add(head);
+
+        var c = RecordService.Counts(_unitId);
+        Add(Ui.Tiles(
+            Ui.Stat("Files", c.Files.ToString()),
+            Ui.Stat("Out now", c.Out.ToString()),
+            Ui.Stat("In office", (c.Files - c.Out).ToString()),
+            Ui.Stat("Taxpayers", RecordService.TaxpayerCount(_unitId).ToString())));
+
+        var buttons = new HorizontalStackLayout { Spacing = 10 };
+        buttons.Add(Ui.Pill("+ Taxpayer file", async (_, _) => await Go(FileForms.TaxpayerFile(_unitId, null))));
+        buttons.Add(Ui.Pill("+ Misc. file", async (_, _) => await Go(FileForms.MiscFile(_unitId, null))));
+        buttons.Add(Ui.Pill("Taxpayers", async (_, _) => await Go(new TaxpayersPage(_unitId)), primary: false));
+        Add(buttons);
+
+        var search = Ui.Input("Search by file no., title, name, CNIC or NTN");
+        search.Text = _search;
+        search.Completed += (_, _) => { _search = search.Text ?? ""; Redraw(); };
+        var filter = Ui.Picker("Show");
+        foreach (var x in RecordService.Filters.List) filter.Items.Add(x);
+        filter.SelectedItem = _filter;
+        filter.SelectedIndexChanged += (_, _) =>
+        {
+            if (filter.SelectedItem is string chosen && chosen != _filter) { _filter = chosen; Redraw(); }
+        };
+        var bar = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(new GridLength(200)) }, ColumnSpacing = 10 };
+        bar.Add(Ui.SearchBox(search), 0, 0);
+        bar.Add(Ui.Well(filter), 1, 0);
+        Add(bar);
+
+        var rows = RecordService.Files(_unitId, _search, _filter);
+        if (rows.Count == 0) Add(Ui.Small(c.Files == 0 ? "No files yet. Add a Taxpayer file or a Misc. file." : "No files match."));
+        foreach (var r in rows)
+        {
+            var row = r;
+            var sub = new List<string> { r.File.FileType };
+            if (r.Taxpayer != null && r.Taxpayer.Numbers.Length > 0) sub.Add(r.Taxpayer.Numbers);
+            if (r.File.Status.Length > 0) sub.Add(r.File.Status);
+            var badge = r.IsOut ? $"Out: {r.OpenMovement!.TakenBy}" : null;
+            Add(Ui.Row(new RowData($"{r.File.FileNo} · {r.Heading}", string.Join(" · ", sub), "", badge, r.IsOut),
+                () => Go(new FilePage(row.File.Id))));
+        }
+    }
+}
+
+/// <summary>Add / edit forms for files.</summary>
+public static class FileForms
+{
+    private const string NewTaxpayer = "— New taxpayer (fill in below) —";
+
+    public static Page MiscFile(Guid unitId, OfficeFile? file)
+    {
+        bool canEdit = file == null || Auth.CanEdit(file);
+        return new FormPage(file == null ? "Add Misc. file" : $"File {file.FileNo}", f =>
+        {
+            if (!canEdit) f.Note("A Clerk can change only the entries they made.");
+            f.Text("fileno", "File number", "e.g. REC/05/123", value: file?.FileNo);
+            f.Text("title", "Title / subject", "What the file is about", value: file?.Title);
+            f.Text("status", "Status", "e.g. Active, Closed", value: file?.Status);
+        }, file == null ? "Save file" : "Save changes", f =>
+        {
+            RecordService.SaveMiscFile(unitId, file?.Id, f.Get("fileno"), f.Get("title"), f.Get("status"));
+            return null;
+        }, file == null || !canEdit ? null : () => RecordService.DeleteFile(file.Id));
+    }
+
+    public static Page TaxpayerFile(Guid unitId, OfficeFile? file)
+    {
+        bool canEdit = file == null || Auth.CanEdit(file);
+        var taxpayers = RecordService.Taxpayers(unitId);
+        var choices = new List<string>();
+        if (file == null) choices.Add(NewTaxpayer);
+        choices.AddRange(taxpayers.Select(t => $"{t.Name} · {t.Numbers}"));
+        int selected = file?.TaxpayerId is Guid tid ? Math.Max(0, taxpayers.FindIndex(t => t.Id == tid)) : 0;
+
+        return new FormPage(file == null ? "Add Taxpayer file" : $"File {file.FileNo}", f =>
+        {
+            if (!canEdit) f.Note("A Clerk can change only the entries they made.");
+            f.Text("fileno", "File number", "e.g. REC/05/123", value: file?.FileNo);
+            f.Choice("taxpayer", "Taxpayer", choices, selected);
+            f.Text("status", "Short file status", "e.g. Under audit, Closed", value: file?.Status);
+            if (file == null)
+            {
+                f.Section("New taxpayer (only when \"New taxpayer\" is chosen above)");
+                TaxpayerForms.Fields(f, null, "tp_");
+                f.Text("tp_status", "Taxpayer status", "e.g. Active, Inactive, Non-filer");
+            }
+        }, file == null ? "Save file" : "Save changes", f =>
+        {
+            var index = f.Index("taxpayer");
+            if (index < 0 || choices.Count == 0) return "Please choose the taxpayer, or add one first.";
+            if (RecordService.FileNoProblem(unitId, file?.Id, f.Get("fileno")) is string problem) return problem;
+
+            Guid taxpayerId;
+            if (file == null && index == 0)
+                taxpayerId = RecordService.SaveTaxpayer(unitId, null, TaxpayerForms.Read(f, f.Get("tp_status"), "tp_"), f.Confirmed);
+            else
+                taxpayerId = taxpayers[file == null ? index - 1 : index].Id;
+
+            RecordService.SaveTaxpayerFile(unitId, file?.Id, f.Get("fileno"), taxpayerId, f.Get("status"));
+            return null;
+        }, file == null || !canEdit ? null : () => RecordService.DeleteFile(file.Id));
+    }
+}
+
+/// <summary>One file: details, where it is now, give / return, and its movement history.</summary>
+public class FilePage : BasePage
+{
+    private readonly Guid _fileId;
+
+    public FilePage(Guid fileId) : base("File")
+    {
+        _fileId = fileId;
+    }
+
+    protected override void Build()
+    {
+        var row = RecordService.FindFile(_fileId);
+        if (row == null)
+        {
+            Add(Ui.H1("File"));
+            Add(Ui.Small("This file was deleted."));
+            return;
+        }
+        var f = row.File;
+        var unit = OfficeService.FindUnit(f.UnitId);
+        if (unit == null || !Auth.CanSee(unit))
+        {
+            Add(Ui.H1("File"));
+            Add(Ui.Small("This file is not available to you."));
+            return;
+        }
+
+        Add(Ui.H1($"File {f.FileNo}"));
+        Add(Ui.Small($"{f.FileType} · {unit.Name} · added by {f.CreatedBy} on {f.CreatedAt.ToLocalTime():d MMM yyyy}"));
+
+        var details = new VerticalStackLayout { Spacing = 4 };
+        if (f.FileType == FileTypes.Taxpayer && row.Taxpayer is Taxpayer t)
+        {
+            details.Add(new Label { Text = t.Name, FontSize = 16, FontFamily = Ui.FontStrong, TextColor = Ui.Ink });
+            if (t.BusinessName.Length > 0) details.Add(Ui.Body(t.BusinessName));
+            if (t.Numbers.Length > 0) details.Add(Ui.Small(t.Numbers));
+            if (t.Address.Length > 0) details.Add(Ui.Small(t.Address));
+            if (t.Status.Length > 0) details.Add(Ui.Small($"Taxpayer status: {t.Status}"));
+            details.Add(Ui.Small($"Short file status: {(f.Status.Length > 0 ? f.Status : "—")}"));
+        }
+        else
+        {
+            details.Add(new Label { Text = f.Title, FontSize = 16, FontFamily = Ui.FontStrong, TextColor = Ui.Ink });
+            details.Add(Ui.Small($"Status: {(f.Status.Length > 0 ? f.Status : "—")}"));
+        }
+        Add(Ui.Card(details));
+
+        // Where the file is now + give / return.
+        var where = row.IsOut
+            ? $"Out with {row.OpenMovement!.TakenBy} since {row.OpenMovement.TakenOn:d MMM yyyy}"
+            : "In the office";
+        Add(Ui.Card(new Label { Text = where, FontSize = 14, FontFamily = Ui.FontStrong, TextColor = row.IsOut ? Ui.WarnInk : Ui.Good },
+            row.IsOut ? Ui.WarnBg : null, new Thickness(16, 10)));
+
+        var buttons = new HorizontalStackLayout { Spacing = 10 };
+        if (row.IsOut) buttons.Add(Ui.Pill("Return file", async (_, _) => await Go(ReturnForm())));
+        else buttons.Add(Ui.Pill("Give file", async (_, _) => await Go(GiveForm())));
+        buttons.Add(Ui.Pill(Auth.CanEdit(f) ? "Edit file" : "View details", async (_, _) =>
+            await Go(f.FileType == FileTypes.Taxpayer ? FileForms.TaxpayerFile(f.UnitId, f) : FileForms.MiscFile(f.UnitId, f)), primary: false));
+        if (row.Taxpayer is Taxpayer tp)
+            buttons.Add(Ui.Pill("Taxpayer", async (_, _) => await Go(TaxpayerForms.Form(f.UnitId, tp)), primary: false));
+        Add(buttons);
+
+        Add(Ui.H2("Movement history"));
+        var history = RecordService.History(_fileId);
+        if (history.Count == 0) Add(Ui.Small("This file has not been given to anyone yet."));
+        foreach (var m in history)
+        {
+            var sub = $"Given {m.TakenOn:d MMM yyyy}" + (m.Remarks.Length > 0 ? $" ({m.Remarks})" : "")
+                + (m.ReturnedOn is DateTime r ? $" · returned {r:d MMM yyyy}" + (m.ReturnRemarks.Length > 0 ? $" ({m.ReturnRemarks})" : "") : "");
+            Add(Ui.Row(new RowData(m.TakenBy, sub, "", m.ReturnedOn == null ? "Out" : "Returned", m.ReturnedOn == null)));
+        }
+    }
+
+    private Page GiveForm() => new FormPage("Give file", f =>
+    {
+        f.Text("takenby", "Given to", "Name / designation / section");
+        f.Date("on", "Date");
+        f.Text("remarks", "Remarks", "Optional, e.g. for hearing");
+    }, "Save", f =>
+    {
+        RecordService.GiveFile(_fileId, f.Get("takenby"), f.GetDate("on"), f.Get("remarks"));
+        return null;
+    });
+
+    private Page ReturnForm() => new FormPage("Return file", f =>
+    {
+        f.Date("on", "Date returned");
+        f.Text("remarks", "Remarks", "Optional");
+    }, "Save", f =>
+    {
+        RecordService.ReturnFile(_fileId, f.GetDate("on"), f.Get("remarks"));
+        return null;
+    });
+}

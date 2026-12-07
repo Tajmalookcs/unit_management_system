@@ -387,6 +387,28 @@ public class FormPage : BasePage
     /// <summary>Position of the chosen item in a Choice list (-1 if none).</summary>
     public int Index(string key) => _inputs.TryGetValue(key, out var v) && v is Picker p ? p.SelectedIndex : -1;
 
+    /// <summary>True while Save runs again after the user chose "Save anyway" on a warning.</summary>
+    public bool Confirmed { get; private set; }
+
+    /// <summary>A date box.</summary>
+    public void Date(string key, string label, DateTime? value = null)
+    {
+        var d = new DatePicker { Format = "dd MMM yyyy", TextColor = Ui.Ink, FontSize = 14, BackgroundColor = Colors.Transparent };
+        d.Date = value ?? DateTime.Today;
+        _inputs[key] = d;
+        Add(Ui.Field(label, d));
+    }
+
+    public DateTime GetDate(string key)
+    {
+        if (_inputs.TryGetValue(key, out var v) && v is DatePicker d)
+        {
+            object? date = d.Date; // works whether the platform's Date is nullable or not
+            if (date is DateTime dt) return dt.Date;
+        }
+        return DateTime.Today;
+    }
+
     private readonly Dictionary<string, List<CheckBox>> _checks = new();
 
     /// <summary>A list of tick-boxes (e.g. the units a user works in). Read back with <see cref="Checked"/>.</summary>
@@ -429,6 +451,15 @@ public class FormPage : BasePage
         {
             string? error;
             try { error = _onSave(this); }
+            catch (NeedsConfirmation c)
+            {
+                // e.g. "This CNIC is already used by ...": the user decides whether to save anyway.
+                if (!await DisplayAlert(Title, c.Message, "Save anyway", "Cancel")) return;
+                Confirmed = true;
+                try { error = _onSave(this); }
+                catch (Exception ex) { error = ex.Message; }
+                finally { Confirmed = false; }
+            }
             catch (Exception ex) { error = ex.Message; }
             if (error != null)
             {
@@ -469,4 +500,13 @@ public class FormPage : BasePage
         _built = true;
         base.OnAppearing();
     }
+}
+
+/// <summary>
+/// Thrown by a form's save handler to ask "save anyway?" (e.g. a duplicate CNIC).
+/// The form asks the user and, if they agree, runs the handler again with <see cref="FormPage.Confirmed"/> = true.
+/// </summary>
+public class NeedsConfirmation : Exception
+{
+    public NeedsConfirmation(string message) : base(message) { }
 }

@@ -36,7 +36,7 @@ public class AppShell : Shell
                 foreach (var app in UnitApps.Of(unit))
                 {
                     var a = app;
-                    own.Add(new(null, AppRoute(unit, a), a, () => new AppPage(id, a), Icon: AppIcon(a)));
+                    own.Add(new(null, AppRoute(unit, a), a, () => AppPage.Make(id, a), Icon: AppIcon(a)));
                 }
             }
             return own;

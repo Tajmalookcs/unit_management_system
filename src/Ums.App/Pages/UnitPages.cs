@@ -102,13 +102,20 @@ public class UnitPage : BasePage
         top.Add(new Label { Text = app, FontSize = 17, FontFamily = Ui.FontStrong, TextColor = Ui.Ink, VerticalOptions = LayoutOptions.Center });
         box.Add(top);
         box.Add(Ui.Small(UnitApps.Describe(app)));
+        var counts = app switch
+        {
+            UnitApps.Record => RecordService.Counts(unit.Id) is var c ? $"{c.Files} files · {c.Out} out · {RecordService.TaxpayerCount(unit.Id)} taxpayers" : "",
+            UnitApps.TaxLiability => $"{RecordService.TaxpayerCount(unit.Id)} taxpayers",
+            _ => ""
+        };
+        if (counts.Length > 0) box.Add(new Label { Text = counts, FontSize = 13, FontFamily = Ui.FontStrong, TextColor = Ui.Ink });
         var card = Ui.Card(box, null, 16);
         var tap = new TapGestureRecognizer();
         tap.Tapped += async (_, _) =>
         {
             // Officers and clerks have the app in their side menu; the Admin opens it on top of the unit.
             if (!Auth.IsAdmin && Shell.Current is AppShell shell) await shell.OpenAsync(AppShell.AppRoute(unit, app));
-            else await Go(new AppPage(unit.Id, app));
+            else await Go(AppPage.Make(unit.Id, app));
         };
         card.GestureRecognizers.Add(tap);
         return card;
@@ -129,6 +136,9 @@ public class AppPage : BasePage
         _unitId = unitId;
         _app = app;
     }
+
+    /// <summary>The screen for an app of a unit: Record is built (step 2); the others show what they will hold.</summary>
+    public static Page Make(Guid unitId, string app) => app == UnitApps.Record ? new RecordPage(unitId) : new AppPage(unitId, app);
 
     protected override string BarTitle => $"{OfficeService.FindUnit(_unitId)?.Name} › {_app}";
 
@@ -158,7 +168,7 @@ public class AppPage : BasePage
             }),
             UnitApps.TaxLiability => ("step 3", new[]
             {
-                "Taxpayers (the same list as Record).",
+                "Taxpayers: ready now (the same list as Record).",
                 "Liabilities: tax year, tax type, order no. and date, section, amount, recovery stage, remarks.",
                 "Payments: CPR no., date, amount. The balance is worked out automatically."
             }),
@@ -169,6 +179,12 @@ public class AppPage : BasePage
             }),
             _ => ("a later step", Array.Empty<string>())
         };
+
+        if (_app == UnitApps.TaxLiability)
+        {
+            // The taxpayer list is ready (step 2) and shared with Record.
+            Add(Ui.Pill($"Taxpayers ({RecordService.TaxpayerCount(_unitId)})", async (_, _) => await Go(new TaxpayersPage(_unitId))));
+        }
 
         var box = new VerticalStackLayout { Spacing = 6 };
         box.Add(new Label { Text = "What this app will hold", FontSize = 15, FontFamily = Ui.FontStrong, TextColor = Ui.Ink });
