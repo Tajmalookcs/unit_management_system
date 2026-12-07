@@ -20,6 +20,8 @@ public class UmsDbContext : DbContext
     public DbSet<Taxpayer> Taxpayers => Set<Taxpayer>();
     public DbSet<OfficeFile> Files => Set<OfficeFile>();
     public DbSet<FileMovement> FileMovements => Set<FileMovement>();
+    public DbSet<DakReceipt> Receipts => Set<DakReceipt>();
+    public DbSet<DakDespatch> Despatches => Set<DakDespatch>();
     public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
     public DbSet<Setting> Settings => Set<Setting>();
 
@@ -55,6 +57,11 @@ public class UmsDbContext : DbContext
         b.Entity<OfficeFile>().HasIndex(f => f.UnitId);
         b.Entity<OfficeFile>().HasIndex(f => f.TaxpayerId);
         b.Entity<FileMovement>().HasIndex(m => m.FileId);
+        b.Entity<DakReceipt>().HasQueryFilter(e => !e.IsDeleted);
+        b.Entity<DakDespatch>().HasQueryFilter(e => !e.IsDeleted);
+        b.Entity<DakReceipt>().HasIndex(r => new { r.UnitId, r.Year });
+        b.Entity<DakDespatch>().HasIndex(d => new { d.UnitId, d.Year });
+        b.Entity<DakDespatch>().HasIndex(d => d.ReceiptId);
 
         b.Entity<Unit>().HasIndex(u => u.Code);
         b.Entity<User>().HasIndex(u => u.Username);
@@ -132,6 +139,8 @@ public class UmsDbContext : DbContext
         User u => $"{u.DisplayName} (@{u.Username}, {u.Role})",
         Taxpayer t => $"{t.Name} ({t.Numbers})",
         OfficeFile f => $"File {f.FileNo} ({f.FileType})",
+        DakReceipt r => $"Receipt {r.DiaryNo}: {r.Subject} ({r.Status})",
+        DakDespatch d => $"Despatch {d.DespatchNo}: {d.Subject}",
         FileMovement m => m.ReturnedOn == null ? $"File given to {m.TakenBy}" : $"File returned by {m.TakenBy}",
         _ => e.Id.ToString()
     };

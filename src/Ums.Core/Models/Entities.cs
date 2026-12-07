@@ -170,6 +170,60 @@ public class FileMovement : BaseEntity
     public string ReturnRemarks { get; set; } = string.Empty;
 }
 
+// ---------------------------------------------------------------- DAK (receipt / despatch)
+
+public static class DakStatus
+{
+    public const string Pending = "Pending";
+    public const string Disposed = "Disposed";
+    public static readonly string[] All = { Pending, Disposed };
+}
+
+public static class DakModes
+{
+    public static readonly string[] All = { "By hand", "Post", "Courier", "Email", "Other" };
+}
+
+/// <summary>A letter received by a unit. Diary no. like Unit-05-1, counting from 1 every 1 January.</summary>
+public class DakReceipt : BaseEntity
+{
+    public Guid UnitId { get; set; }
+    public int Year { get; set; }
+    /// <summary>Running number within the unit and year (the last part of the diary no.).</summary>
+    public int Seq { get; set; }
+    public string DiaryNo { get; set; } = string.Empty;
+    public DateTime ReceivedOn { get; set; } = DateTime.Today;
+    /// <summary>Office or person the letter came from.</summary>
+    public string From { get; set; } = string.Empty;
+    public string LetterNo { get; set; } = string.Empty;
+    public DateTime? LetterDate { get; set; }
+    public string Subject { get; set; } = string.Empty;
+    public Guid? TaxpayerId { get; set; }
+    public string MarkedTo { get; set; } = string.Empty;
+    public string Status { get; set; } = DakStatus.Pending;
+    public string Remarks { get; set; } = string.Empty;
+    /// <summary>Scanned copy, stored in the app's "scans" folder (file name only).</summary>
+    public string ScanFile { get; set; } = string.Empty;
+}
+
+/// <summary>A letter sent by a unit. Despatch no. like Unit-05-1, counting from 1 every 1 January.</summary>
+public class DakDespatch : BaseEntity
+{
+    public Guid UnitId { get; set; }
+    public int Year { get; set; }
+    public int Seq { get; set; }
+    public string DespatchNo { get; set; } = string.Empty;
+    public DateTime SentOn { get; set; } = DateTime.Today;
+    public string To { get; set; } = string.Empty;
+    public string Subject { get; set; } = string.Empty;
+    public string Mode { get; set; } = "By hand";
+    public Guid? TaxpayerId { get; set; }
+    /// <summary>The receipt this letter answers (optional).</summary>
+    public Guid? ReceiptId { get; set; }
+    public string Remarks { get; set; } = string.Empty;
+    public string ScanFile { get; set; } = string.Empty;
+}
+
 // ---------------------------------------------------------------- System
 
 /// <summary>One line in the audit log: who changed what, and when. Written automatically on every save.</summary>

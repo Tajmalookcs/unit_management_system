@@ -307,13 +307,17 @@ public class FormPage : BasePage
     private readonly Dictionary<string, View> _inputs = new();
 
     private readonly Func<string?>? _onDelete;
+    private readonly (string Text, Func<Task> Run)? _extra;
 
-    public FormPage(string title, Action<FormPage> fields, string saveText, Func<FormPage, string?> onSave, Func<string?>? onDelete = null) : base(title)
+    /// <param name="extra">Optional extra button under Save (e.g. "Open scanned copy").</param>
+    public FormPage(string title, Action<FormPage> fields, string saveText, Func<FormPage, string?> onSave, Func<string?>? onDelete = null,
+        (string Text, Func<Task> Run)? extra = null) : base(title)
     {
         _fields = fields;
         _saveText = saveText;
         _onSave = onSave;
         _onDelete = onDelete;
+        _extra = extra;
     }
 
     /// <param name="trailing">Optional button inside the box on the right (e.g. camera scan for a barcode).</param>
@@ -441,6 +445,49 @@ public class FormPage : BasePage
     public List<int> Checked(string key) =>
         _checks.TryGetValue(key, out var boxes) ? Enumerable.Range(0, boxes.Count).Where(i => boxes[i].IsChecked).ToList() : new List<int>();
 
+    private readonly Dictionary<string, string> _files = new();
+
+    /// <summary>
+    /// A "choose file" box for a scanned copy (PDF or picture). <paramref name="current"/> is the file already saved, if any.
+    /// Read back with <see cref="GetFile"/>: the newly chosen file's full path, or "" to keep the current one.
+    /// </summary>
+    public void Attach(string key, string label, string? current)
+    {
+        var shown = new Label
+        {
+            Text = string.IsNullOrEmpty(current) ? "No file attached" : "A scanned copy is attached",
+            FontSize = 13, TextColor = Ui.Muted, VerticalOptions = LayoutOptions.Center,
+            MaxLines = 1, LineBreakMode = LineBreakMode.MiddleTruncation
+        };
+        if (_files.TryGetValue(key, out var picked) && picked.Length > 0) shown.Text = Path.GetFileName(picked);
+        var choose = Ui.Pill(string.IsNullOrEmpty(current) ? "Choose file" : "Replace file", async (_, _) =>
+        {
+            try
+            {
+                var types = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
+                {
+                    { DevicePlatform.WinUI, new[] { ".pdf", ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp" } }
+                });
+                var result = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = label, FileTypes = types });
+                if (result == null) return;
+                _files[key] = result.FullPath;
+                shown.Text = result.FileName;
+                shown.TextColor = Ui.Ink;
+            }
+            catch (Exception ex)
+            {
+                await DisplayAlert(Title, $"Could not open the file: {ex.Message}", "OK");
+            }
+        }, primary: false);
+        var row = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }, ColumnSpacing = 8 };
+        row.Add(shown, 0, 0);
+        row.Add(choose, 1, 0);
+        Add(Ui.Field(label, row));
+    }
+
+    /// <summary>Full path of the file chosen in an <see cref="Attach"/> box ("" = nothing new chosen).</summary>
+    public string GetFile(string key) => _files.TryGetValue(key, out var v) ? v : "";
+
     protected override void Build()
     {
         _inputs.Clear();
@@ -478,6 +525,14 @@ public class FormPage : BasePage
                 Build();
             }
         }));
+        if (_extra is { } extra)
+        {
+            Add(Ui.Secondary(extra.Text, async (_, _) =>
+            {
+                try { await extra.Run(); }
+                catch (Exception ex) { await DisplayAlert(Title, ex.Message, "OK"); }
+            }));
+        }
         if (_onDelete != null)
         {
             Add(Ui.Secondary("Delete", async (_, _) =>

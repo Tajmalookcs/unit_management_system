@@ -61,8 +61,14 @@ Later, when the user says so: several PCs over the **LAN** sharing SQL Server Ex
 - **Payments:** CPR no., date, amount. **Balance** = amount − payments (worked out automatically).
 
 ### DAK
-- **Receipt register:** diary no., date, from, letter no. and date, subject, taxpayer (optional), marked to, status, scanned copy.
-- **Despatch register:** despatch no., date, to, subject, mode, linked receipt.
+- **Numbering:** both registers use the unit's name and a running number, e.g. **Unit-05-1, Unit-05-2…**
+  (no R/D prefix). Each register has its own count, which starts again from 1 every **1 January**. A number is unique within its year.
+- **Receipt register:** diary no., date received, from, letter no. and date, subject, taxpayer (optional), marked to
+  (unit staff or typed), status **Pending / Disposed**, remarks, scanned copy (PDF or picture, stored by the app, opened with an Open button).
+- **Despatch register:** despatch no., date, to, subject, mode (By hand, Post, Courier, Email, Other), taxpayer (optional),
+  reply to a receipt (optional; can mark that receipt Disposed), remarks, scanned copy.
+- **DAK home:** counts, + Receipt / + Despatch, register switch, search, filters (All / Pending / Disposed / This month).
+- **Receipt page:** details, scanned copy, replies sent, + Reply. The unit tile shows pending letters. Scans are included in Backup.
 
 ## 7. Reports
 PDF and Excel per app and unit; an office summary for the Admin. Officers see their units' reports.
@@ -72,9 +78,9 @@ PDF and Excel per app and unit; an office summary for the Admin. Officers see th
 |---|---|---|
 | 0 | Core: setup, login, users, audit log, backup | **Done** |
 | 1 | Units with app ticks, unit dashboard with app tiles, rights groundwork (CreatedBy) | **Done** |
-| 2 | Taxpayers + Record (files, file movement) | **Done – in review** |
+| 2 | Taxpayers + Record (files, file movement) | **Done** |
+| 4 | DAK (receipt and despatch registers) — built before step 3 | **Done – in review** |
 | 3 | Tax Liability (liabilities, payments, balance) | Next (plan first) |
-| 4 | DAK (receipt and despatch registers) | Planned |
 | 5 | Reports (PDF / Excel) | Planned |
 | 6 | LAN (several PCs) | When the user says so |
 

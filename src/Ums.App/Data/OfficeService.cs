@@ -133,14 +133,35 @@ public static class OfficeService
             cmd.Parameters.Add(p);
             cmd.ExecuteNonQuery();
         }
+        var scans = BackupScans();
         using (var db = Db.Open())
         {
-            db.Audit("Backup", "Database", file);
+            db.Audit("Backup", "Database", scans > 0 ? $"{file} (+{scans} scanned copies)" : file);
             db.SaveChanges();
         }
         Preferences.Default.Set("last_backup", DateTime.Now.ToString("d MMM yyyy, h:mm tt"));
         Log.Info($"Backup saved: {file}");
         return file;
+    }
+
+    /// <summary>
+    /// Copies DAK scanned copies to "UMS Backups\scans". Scan files never change (each has its own name),
+    /// so only new ones are copied. Returns how many were copied.
+    /// </summary>
+    private static int BackupScans()
+    {
+        if (!Directory.Exists(DakService.ScanFolder)) return 0;
+        var target = Path.Combine(BackupFolder, "scans");
+        Directory.CreateDirectory(target);
+        int copied = 0;
+        foreach (var src in Directory.GetFiles(DakService.ScanFolder))
+        {
+            var dest = Path.Combine(target, Path.GetFileName(src));
+            if (File.Exists(dest)) continue;
+            File.Copy(src, dest);
+            copied++;
+        }
+        return copied;
     }
 
     public static List<FileInfo> Backups() =>

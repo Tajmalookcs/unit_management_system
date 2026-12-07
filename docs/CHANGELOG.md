@@ -2,6 +2,17 @@
 
 ## 7 Dec 2026
 
+### DAK: receipt and despatch registers (approved plan, built before Tax Liability)
+- **Numbering** Unit-05-1, Unit-05-2… for both registers (own count each), starting again from 1 every 1 January; unique within the year.
+  The form fills in the next number; it can be changed.
+- **Receipt:** diary no., date received, from, letter no. and date, subject, taxpayer (optional), marked to (unit staff or typed),
+  status Pending / Disposed, remarks, scanned copy (PDF / picture copied into the app's `scans` folder, opened with the PC's viewer).
+- **Despatch:** despatch no., date, to, subject, mode, taxpayer (optional), reply to a receipt (can mark it Disposed), remarks, scanned copy.
+- **DAK home:** counts (received today, pending, sent today, received this year), + Receipt / + Despatch, register switch, search, filters.
+- **Receipt page:** details, Open scanned copy, Edit, replies sent and + Reply.
+- Unit dashboard: DAK tile shows pending letters. Backup also copies scanned copies to `UMS Backups\scans`.
+- Same rights as Record (Clerk edits only own entries); deletes are soft and audited.
+
 ### Step 2: Taxpayers and Record (approved plan)
 - **Taxpayers** per unit (shared by Record and Tax Liability): CNIC, NTN, STRN (one required; CNIC/STRN 13 digits, NTN 7-9),
   name, business name, address, taxpayer status. Search; "save anyway?" warning for a duplicate CNIC / NTN / STRN.

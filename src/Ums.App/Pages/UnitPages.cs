@@ -106,6 +106,7 @@ public class UnitPage : BasePage
         {
             UnitApps.Record => RecordService.Counts(unit.Id) is var c ? $"{c.Files} files · {c.Out} out · {RecordService.TaxpayerCount(unit.Id)} taxpayers" : "",
             UnitApps.TaxLiability => $"{RecordService.TaxpayerCount(unit.Id)} taxpayers",
+            UnitApps.Dak => DakService.Counts(unit.Id) is var d ? $"{d.Pending} pending · {d.ReceivedToday} received today · {d.SentToday} sent today" : "",
             _ => ""
         };
         if (counts.Length > 0) box.Add(new Label { Text = counts, FontSize = 13, FontFamily = Ui.FontStrong, TextColor = Ui.Ink });
@@ -137,8 +138,13 @@ public class AppPage : BasePage
         _app = app;
     }
 
-    /// <summary>The screen for an app of a unit: Record is built (step 2); the others show what they will hold.</summary>
-    public static Page Make(Guid unitId, string app) => app == UnitApps.Record ? new RecordPage(unitId) : new AppPage(unitId, app);
+    /// <summary>The screen for an app of a unit: Record and DAK are built; Tax Liability shows what it will hold.</summary>
+    public static Page Make(Guid unitId, string app) => app switch
+    {
+        UnitApps.Record => new RecordPage(unitId),
+        UnitApps.Dak => new DakPage(unitId),
+        _ => new AppPage(unitId, app)
+    };
 
     protected override string BarTitle => $"{OfficeService.FindUnit(_unitId)?.Name} › {_app}";
 
@@ -171,11 +177,6 @@ public class AppPage : BasePage
                 "Taxpayers: ready now (the same list as Record).",
                 "Liabilities: tax year, tax type, order no. and date, section, amount, recovery stage, remarks.",
                 "Payments: CPR no., date, amount. The balance is worked out automatically."
-            }),
-            UnitApps.Dak => ("step 4", new[]
-            {
-                "Receipt register: diary no., date, from, letter no. and date, subject, taxpayer (optional), marked to, status, scanned copy.",
-                "Despatch register: despatch no., date, to, subject, mode, linked receipt."
             }),
             _ => ("a later step", Array.Empty<string>())
         };

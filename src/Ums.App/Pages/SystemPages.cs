@@ -120,7 +120,7 @@ public class BackupPage : BasePage
             }
             Redraw();
         }));
-        Add(Ui.Small($"Backups are saved in: {OfficeService.BackupFolder}"));
+        Add(Ui.Small($"Backups are saved in: {OfficeService.BackupFolder}. DAK scanned copies are copied to its \"scans\" folder."));
         Add(Ui.Small($"Live database: {Db.FilePath}"));
 
         var files = OfficeService.Backups();
