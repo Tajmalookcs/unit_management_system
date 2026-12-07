@@ -88,6 +88,8 @@ public class UmsDbContext : DbContext
             entry.Entity.UpdatedAt = now;
             if (entry.State == EntityState.Added && string.IsNullOrEmpty(entry.Entity.DeviceId))
                 entry.Entity.DeviceId = _deviceId;
+            if (entry.State == EntityState.Added && string.IsNullOrEmpty(entry.Entity.CreatedBy))
+                entry.Entity.CreatedBy = _userName;
 
             // Login stamps alone ("last login", "remember me") are not worth an audit line.
             if (action == "Changed" && entry.Entity is User && OnlyLoginFieldsChanged(entry)) continue;

@@ -33,6 +33,11 @@ public class AppShell : Shell
                 var id = unit.Id;
                 own.Add(new(unit.Name, "", "", null));
                 own.Add(new(null, UnitRoute(unit), "Unit Dashboard", () => new UnitPage(id), Icon: Ui.Glyph.Home));
+                foreach (var app in UnitApps.Of(unit))
+                {
+                    var a = app;
+                    own.Add(new(null, AppRoute(unit, a), a, () => new AppPage(id, a), Icon: AppIcon(a)));
+                }
             }
             return own;
         }
@@ -46,12 +51,12 @@ public class AppShell : Shell
         foreach (var unit in OfficeService.VisibleUnits())
         {
             var id = unit.Id;
-            list.Add(new(null, UnitRoute(unit), unit.Name, () => new UnitPage(id), Icon: UnitIcon(unit.Kind)));
+            list.Add(new(null, UnitRoute(unit), unit.Name, () => new UnitPage(id), Icon: Ui.Glyph.Store));
         }
         list.AddRange(new MenuEntry[]
         {
             new("System", "", "", null),
-            new(null, "units", "Manage Units", () => new UnitsPage(), AdminOnly: true, Icon: Ui.Glyph.Store),
+            new(null, "units", "Manage Units", () => new UnitsPage(), AdminOnly: true, Icon: Ui.Glyph.Badge),
             new(null, "users", "Users", () => new UsersPage(), AdminOnly: true, Icon: Ui.Glyph.UserCog),
             new(null, "audit", "Audit Log", () => new AuditLogPage(), AdminOnly: true, Icon: Ui.Glyph.Notebook),
             new(null, "settings", "Office Settings", () => new SettingsPage(), AdminOnly: true, Icon: Ui.Glyph.Settings),
@@ -62,11 +67,13 @@ public class AppShell : Shell
 
     public static string UnitRoute(Unit unit) => "unit-" + unit.Id.ToString("N");
 
-    public static string UnitIcon(string kind) => kind switch
+    public static string AppRoute(Unit unit, string app) => $"app-{app.Replace(" ", "").ToLowerInvariant()}-{unit.Id:N}";
+
+    public static string AppIcon(string app) => app switch
     {
-        UnitKinds.Dak => Ui.Glyph.Truck,
-        UnitKinds.Record => Ui.Glyph.Stack,
-        UnitKinds.TaxLiability => Ui.Glyph.Coins,
+        UnitApps.Dak => Ui.Glyph.Truck,
+        UnitApps.Record => Ui.Glyph.Stack,
+        UnitApps.TaxLiability => Ui.Glyph.Coins,
         _ => Ui.Glyph.Package
     };
 

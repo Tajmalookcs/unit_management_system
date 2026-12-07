@@ -26,12 +26,12 @@ public static class OfficeService
     }
 
     /// <summary>Adds (id = null) or changes a unit. Returns an error message or null.</summary>
-    public static string? SaveUnit(Guid? id, string name, string code, string kind, string inCharge, string description, bool active)
+    public static string? SaveUnit(Guid? id, string name, string code, IEnumerable<string> apps, string inCharge, string description, bool active)
     {
         name = name.Trim();
         code = code.Trim().ToUpperInvariant();
         if (name.Length == 0) return "Please enter the unit's name.";
-        if (code.Length == 0) return "Please enter a short code, e.g. DAK.";
+        if (code.Length == 0) return "Please enter a short code, e.g. U05.";
         if (code.Length > 8 || code.Any(char.IsWhiteSpace)) return "The code must be one word of up to 8 letters.";
 
         using var db = Db.Open();
@@ -49,7 +49,7 @@ public static class OfficeService
         }
         unit.Name = name;
         unit.Code = code;
-        unit.Kind = kind;
+        unit.Apps = UnitApps.Join(apps);
         unit.InCharge = inCharge.Trim();
         unit.Description = description.Trim();
         unit.IsActive = active;

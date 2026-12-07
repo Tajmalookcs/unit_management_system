@@ -43,8 +43,7 @@ public class DashboardPage : BasePage
 }
 
 /// <summary>
-/// A unit's own screen. Phase 1 shows the unit's details and staff; the module screens
-/// (DAK registers, file records, tax liabilities) are added here in the next phases.
+/// A unit's dashboard: its details, a tile for each app it uses (DAK, Record, Tax Liability) and its staff.
 /// </summary>
 public class UnitPage : BasePage
 {
@@ -66,25 +65,25 @@ public class UnitPage : BasePage
         }
 
         var head = new HorizontalStackLayout { Spacing = 12 };
-        head.Add(Ui.Icon(AppShell.UnitIcon(unit.Kind), 26, Ui.Ink));
+        head.Add(Ui.Icon(Ui.Glyph.Store, 26, Ui.Ink));
         head.Add(Ui.H1(unit.Name));
         Add(head);
-        if (unit.Description.Length > 0) Add(Ui.Small(unit.Description));
-        Add(Ui.Small($"Code {unit.Code}" + (unit.InCharge.Length > 0 ? $" · In charge: {unit.InCharge}" : "")));
+        var info = new List<string> { $"Code {unit.Code}" };
+        if (unit.InCharge.Length > 0) info.Add($"In charge: {unit.InCharge}");
+        if (unit.Description.Length > 0) info.Add(unit.Description);
+        Add(Ui.Small(string.Join(" · ", info)));
 
-        Add(Ui.H2("Work of this unit"));
-        var (title, next) = unit.Kind switch
+        Add(Ui.H2("Apps"));
+        var apps = UnitApps.Of(unit);
+        if (apps.Count == 0)
         {
-            UnitKinds.Dak => ("DAK registers", "Receipt register (diary no., date, from, subject, marked to) and despatch register, linked to each other, with scanned copies."),
-            UnitKinds.Record => ("File records", "Files register (file no., title, category, rack / location, open or closed) with each file's movement history."),
-            UnitKinds.TaxLiability => ("Tax liabilities", "Taxpayers (NTN / CNIC) and liabilities per tax year, with payments, balance and recovery status."),
-            _ => ("Unit work", "Screens for this unit will be agreed and added in a later phase.")
-        };
-        var soon = new VerticalStackLayout { Spacing = 4 };
-        soon.Add(new Label { Text = title, FontSize = 15, FontFamily = Ui.FontStrong, TextColor = Ui.Ink });
-        soon.Add(Ui.Small(next));
-        soon.Add(Ui.Badge("Coming in the next phase", true));
-        Add(Ui.Card(soon));
+            Add(Ui.Small(Auth.IsAdmin ? "No apps are ticked for this unit. Tick them in Manage Units." : "No apps are switched on for this unit yet. Ask the Admin."));
+        }
+        else
+        {
+            var tiles = apps.Select(app => AppTile(unit, app)).ToArray();
+            Add(Ui.Columns(Ui.IsDesktop ? 3 : 1, tiles));
+        }
 
         Add(Ui.H2("Staff"));
         var staff = OfficeService.UnitStaff(unit.Id);
@@ -93,9 +92,98 @@ public class UnitPage : BasePage
             Add(Ui.Row(new RowData(s.DisplayName, s.Designation.Length > 0 ? s.Designation : "@" + s.Username, "",
                 s.IsActive ? s.Role : "Switched off", !s.IsActive)));
     }
+
+    /// <summary>A tile that opens one of the unit's apps.</summary>
+    private View AppTile(Unit unit, string app)
+    {
+        var box = new VerticalStackLayout { Spacing = 6 };
+        var top = new HorizontalStackLayout { Spacing = 10 };
+        top.Add(Ui.Icon(AppShell.AppIcon(app), 22, Ui.AppBlue));
+        top.Add(new Label { Text = app, FontSize = 17, FontFamily = Ui.FontStrong, TextColor = Ui.Ink, VerticalOptions = LayoutOptions.Center });
+        box.Add(top);
+        box.Add(Ui.Small(UnitApps.Describe(app)));
+        var card = Ui.Card(box, null, 16);
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += async (_, _) =>
+        {
+            // Officers and clerks have the app in their side menu; the Admin opens it on top of the unit.
+            if (!Auth.IsAdmin && Shell.Current is AppShell shell) await shell.OpenAsync(AppShell.AppRoute(unit, app));
+            else await Go(new AppPage(unit.Id, app));
+        };
+        card.GestureRecognizers.Add(tap);
+        return card;
+    }
 }
 
-/// <summary>Admin only: add, change, switch off or delete units.</summary>
+/// <summary>
+/// One app of one unit (DAK, Record or Tax Liability). Step 1 shows what the app will hold;
+/// its registers are built in the next steps.
+/// </summary>
+public class AppPage : BasePage
+{
+    private readonly Guid _unitId;
+    private readonly string _app;
+
+    public AppPage(Guid unitId, string app) : base(app)
+    {
+        _unitId = unitId;
+        _app = app;
+    }
+
+    protected override string BarTitle => $"{OfficeService.FindUnit(_unitId)?.Name} › {_app}";
+
+    protected override void Build()
+    {
+        var unit = OfficeService.FindUnit(_unitId);
+        if (unit == null || !Auth.CanSee(unit) || !UnitApps.Of(unit).Contains(_app))
+        {
+            Add(Ui.H1(_app));
+            Add(Ui.Small("This app is not available to you in this unit."));
+            return;
+        }
+
+        var head = new HorizontalStackLayout { Spacing = 12 };
+        head.Add(Ui.Icon(AppShell.AppIcon(_app), 26, Ui.AppBlue));
+        head.Add(Ui.H1($"{_app} · {unit.Name}"));
+        Add(head);
+        Add(Ui.Small(UnitApps.Describe(_app)));
+
+        var (step, parts) = _app switch
+        {
+            UnitApps.Record => ("step 2", new[]
+            {
+                "Taxpayers of this unit: CNIC, NTN, STRN (one is required), name, business name, address, taxpayer status.",
+                "Files register: file number; Misc. file (title, status) or Taxpayer file (linked taxpayer, short file status).",
+                "File movement: who took a file and when it came back."
+            }),
+            UnitApps.TaxLiability => ("step 3", new[]
+            {
+                "Taxpayers (the same list as Record).",
+                "Liabilities: tax year, tax type, order no. and date, section, amount, recovery stage, remarks.",
+                "Payments: CPR no., date, amount. The balance is worked out automatically."
+            }),
+            UnitApps.Dak => ("step 4", new[]
+            {
+                "Receipt register: diary no., date, from, letter no. and date, subject, taxpayer (optional), marked to, status, scanned copy.",
+                "Despatch register: despatch no., date, to, subject, mode, linked receipt."
+            }),
+            _ => ("a later step", Array.Empty<string>())
+        };
+
+        var box = new VerticalStackLayout { Spacing = 6 };
+        box.Add(new Label { Text = "What this app will hold", FontSize = 15, FontFamily = Ui.FontStrong, TextColor = Ui.Ink });
+        foreach (var p in parts) box.Add(Ui.Small("• " + p));
+        box.Add(Ui.Badge($"Coming in {step}", true));
+        Add(Ui.Card(box));
+
+        var rights = Auth.IsAdmin ? "Admin: you can do everything here."
+            : Auth.Current?.Role == Roles.Officer ? "Officer: you can add entries, edit or delete anyone's entries in this unit, and see reports."
+            : "Clerk: you can add entries and edit your own entries.";
+        Add(Ui.Small(rights));
+    }
+}
+
+/// <summary>Admin only: add, change, switch off or delete units, and tick the apps each unit uses.</summary>
 public class UnitsPage : BasePage
 {
     public UnitsPage() : base("Manage Units") { }
@@ -114,34 +202,45 @@ public class UnitsPage : BasePage
             Add(Ui.Small("Only the Admin can manage units."));
             return;
         }
-        Add(Ui.Small("Only the Admin creates units. Tick a user's units in Users: they see only those units; the Admin sees all."));
+        Add(Ui.Small("Units are the office's units, e.g. Unit-05. Tick the apps each unit uses. Tick a user's units in Users: they see only those units; the Admin sees all."));
         Add(Ui.Primary("+ Add Unit", async (_, _) => await Go(UnitForm(null))));
 
-        foreach (var u in OfficeService.Units())
+        var units = OfficeService.Units();
+        if (units.Count == 0) Add(Ui.Small("No units yet."));
+        foreach (var u in units)
         {
             var unit = u;
-            Add(Ui.Row(new RowData(u.Name, $"{u.Code} · {u.Kind}" + (u.InCharge.Length > 0 ? $" · {u.InCharge}" : ""), "",
+            var apps = UnitApps.Of(u);
+            var sub = new List<string> { u.Code, apps.Count > 0 ? string.Join(", ", apps) : "no apps" };
+            if (u.InCharge.Length > 0) sub.Add(u.InCharge);
+            Add(Ui.Row(new RowData(u.Name, string.Join(" · ", sub), "",
                 u.IsActive ? "Active" : "Switched off", !u.IsActive), () => Go(UnitForm(unit))));
         }
     }
 
-    private static Page UnitForm(Unit? u) => new FormPage(u == null ? "Add Unit" : $"Edit {u.Name}", f =>
+    private static Page UnitForm(Unit? u)
     {
-        f.Text("name", "Unit name", "e.g. DAK (Receipt / Despatch)", value: u?.Name);
-        f.Text("code", "Short code", "e.g. DAK", value: u?.Code);
-        f.Choice("kind", "Type of work", UnitKinds.All, u?.Kind ?? UnitKinds.Other);
-        f.Text("incharge", "Officer in charge", "Optional", value: u?.InCharge);
-        f.Text("description", "Description", "Optional", value: u?.Description);
-        f.Switch("active", "Active", u?.IsActive ?? true);
-    }, "Save unit", f =>
-    {
-        var error = OfficeService.SaveUnit(u?.Id, f.Get("name"), f.Get("code"), f.Get("kind"), f.Get("incharge"), f.Get("description"), f.Get("active") == "Yes");
-        if (error == null) AppShell.MenuChanged = true;
-        return error;
-    }, u == null ? null : () =>
-    {
-        var error = OfficeService.DeleteUnit(u.Id);
-        if (error == null) AppShell.MenuChanged = true;
-        return error;
-    });
+        var current = u == null ? UnitApps.All.ToList() : UnitApps.Of(u);
+        var ticked = Enumerable.Range(0, UnitApps.All.Length).Where(i => current.Contains(UnitApps.All[i])).ToHashSet();
+        return new FormPage(u == null ? "Add Unit" : $"Edit {u.Name}", f =>
+        {
+            f.Text("name", "Unit name", "e.g. Unit-05", value: u?.Name);
+            f.Text("code", "Short code", "e.g. U05", value: u?.Code);
+            f.Text("incharge", "Officer in charge", "Optional", value: u?.InCharge);
+            f.Text("description", "Description", "Optional", value: u?.Description);
+            f.Checks("apps", "Apps this unit uses", UnitApps.All, ticked);
+            f.Switch("active", "Active", u?.IsActive ?? true);
+        }, "Save unit", f =>
+        {
+            var apps = f.Checked("apps").Select(i => UnitApps.All[i]);
+            var error = OfficeService.SaveUnit(u?.Id, f.Get("name"), f.Get("code"), apps, f.Get("incharge"), f.Get("description"), f.Get("active") == "Yes");
+            if (error == null) AppShell.MenuChanged = true;
+            return error;
+        }, u == null ? null : () =>
+        {
+            var error = OfficeService.DeleteUnit(u.Id);
+            if (error == null) AppShell.MenuChanged = true;
+            return error;
+        });
+    }
 }

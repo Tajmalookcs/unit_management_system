@@ -11,28 +11,58 @@ public abstract class BaseEntity
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     /// <summary>The PC that created the record (needed once several PCs share one database).</summary>
     public string DeviceId { get; set; } = string.Empty;
+    /// <summary>Username of the person who made the record (a Clerk may edit only their own entries).</summary>
+    public string CreatedBy { get; set; } = string.Empty;
     public bool IsDeleted { get; set; }
 }
 
 // ---------------------------------------------------------------- Units
 
-/// <summary>Which module a unit's screens belong to.</summary>
-public static class UnitKinds
+/// <summary>The apps a unit can use. Each unit keeps its own records in each app.</summary>
+public static class UnitApps
 {
     public const string Dak = "DAK";
     public const string Record = "Record";
     public const string TaxLiability = "Tax Liability";
-    public const string Other = "Other";
-    public static readonly string[] All = { Dak, Record, TaxLiability, Other };
+    public static readonly string[] All = { Dak, Record, TaxLiability };
+
+    /// <summary>Stored in <see cref="Unit.Apps"/> when the Admin unticks every app.</summary>
+    public const string NoneMarker = "-";
+
+    /// <summary>The apps a unit uses (empty value = all apps, for units made before apps could be chosen).</summary>
+    public static List<string> Of(Unit unit)
+    {
+        if (string.IsNullOrWhiteSpace(unit.Apps)) return All.ToList();
+        if (unit.Apps == NoneMarker) return new List<string>();
+        var chosen = unit.Apps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return All.Where(chosen.Contains).ToList();
+    }
+
+    public static string Join(IEnumerable<string> apps)
+    {
+        var list = All.Where(apps.Contains).ToList();
+        return list.Count == 0 ? NoneMarker : string.Join(",", list);
+    }
+
+    public static string Describe(string app) => app switch
+    {
+        Dak => "Receipt and despatch registers of letters.",
+        Record => "Files register: where each file is and who has it.",
+        TaxLiability => "Taxpayers, tax liabilities per tax year, payments and recovery.",
+        _ => ""
+    };
 }
 
-/// <summary>A unit (section) of the office, e.g. DAK, Record, Tax Liability.</summary>
+/// <summary>A unit of the office, e.g. Unit-05. Each unit uses the apps ticked for it (DAK, Record, Tax Liability).</summary>
 public class Unit : BaseEntity
 {
     public string Name { get; set; } = string.Empty;
-    /// <summary>Short code used in numbers and reports, e.g. DAK, REC, TAX.</summary>
+    /// <summary>Short code used in numbers and reports, e.g. U05.</summary>
     public string Code { get; set; } = string.Empty;
-    public string Kind { get; set; } = UnitKinds.Other;
+    /// <summary>Not used any more (first build treated DAK / Record / Tax Liability as units). Kept so old databases still open.</summary>
+    public string Kind { get; set; } = string.Empty;
+    /// <summary>Apps this unit uses, comma separated (see <see cref="UnitApps"/>).</summary>
+    public string Apps { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     /// <summary>Officer in charge of the unit (free text for now).</summary>
     public string InCharge { get; set; } = string.Empty;
@@ -46,9 +76,9 @@ public static class Roles
 {
     /// <summary>Sees and manages everything, including users, units and settings.</summary>
     public const string Admin = "Admin";
-    /// <summary>Officer of a unit: sees and approves the work of their unit.</summary>
+    /// <summary>Officer of a unit: edits or deletes any entry in their units and sees their reports.</summary>
     public const string Officer = "Officer";
-    /// <summary>Clerk / staff of a unit: enters the unit's records.</summary>
+    /// <summary>Clerk / staff of a unit: adds entries and edits only their own.</summary>
     public const string Clerk = "Clerk";
     public static readonly string[] All = { Admin, Officer, Clerk };
 }

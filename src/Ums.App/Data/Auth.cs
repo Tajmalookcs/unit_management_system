@@ -20,6 +20,13 @@ public static class Auth
     /// <summary>True if the logged-in user may open this unit: the Admin sees every unit, others only their own units.</summary>
     public static bool CanSee(Unit unit) => IsAdmin || MyUnitIds.Contains(unit.Id);
 
+    /// <summary>Admin and Officer may change any entry; a Clerk only the entries they made.</summary>
+    public static bool CanEdit(BaseEntity record) =>
+        Current != null && (IsAdmin || Current.Role == Roles.Officer || record.CreatedBy == Current.Username);
+
+    /// <summary>Reports are for the Admin and Officers.</summary>
+    public static bool CanSeeReports => Current != null && (IsAdmin || Current.Role == Roles.Officer);
+
     /// <summary>Units a user works in.</summary>
     public static List<Guid> UnitIdsOf(Guid userId)
     {

@@ -7,18 +7,9 @@ Every change to the plan gets a dated entry in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## 1. Goal
 
-A desktop app for the units (sections) of a government office (an FBR field formation).
-Each unit has its own screens; the Admin sees all units, staff see only their own unit.
-
-Units agreed so far (7 Dec 2026):
-| Unit | Work |
-|---|---|
-| **DAK** | Receipt and despatch of letters |
-| **Record** | Office files: where each file is and who has it |
-| **Tax Liability** | Tax liabilities of the formation's taxpayers, payments and recovery |
-
-**Only the Admin creates units** (Manage Units); a new install starts with no units.
-Each unit has a type (DAK, Record, Tax Liability, Other) so the right screens attach to it.
+A Windows desktop app for an FBR field formation. The office has several **units**
+(e.g. **Unit-05, Unit-06**). Each unit works in **apps**: **DAK**, **Record** and **Tax Liability**,
+and keeps its own records in each app.
 
 ## 2. Technology (agreed 7 Dec 2026: same as retail_shop)
 
@@ -29,46 +20,70 @@ Each unit has a type (DAK, Record, Tax Liability, Other) so the right screens at
 | Database | SQLite via EF Core | One `ums.db` on the PC; `SchemaUpgrade` adds new tables/columns on start |
 | Builds | GitHub Actions | Branches: build check. `main`: "Desktop preview (latest)" release |
 
-## 3. Phases
+Later, when the user says so: several PCs over the **LAN** sharing SQL Server Express on one main PC
+(only the database provider changes).
 
-### Phase 1 — one PC (current)
-- SQLite on one PC, works offline.
-- Core: first-run office setup, login, units, users per unit, roles, dashboard, audit log, backup.
+## 3. Units and apps (agreed 7 Dec 2026)
+- **Only the Admin creates units** (Manage Units): name (Unit-05), short code (U05), officer in charge, description.
+- The Admin **ticks the apps each unit uses** (all three ticked by default for a new unit).
+- Apps for now: **DAK, Record, Tax Liability** (more can be added later).
+- Each unit keeps **its own records** in each app.
 
-### Later — several PCs over the LAN (when the user says so)
-- Every unit's PC shares **SQL Server Express** on one main office PC. Only the database provider changes.
-
-## 4. Rules we build in from day one (so the LAN step is easy)
-1. **GUID primary keys** on every table.
-2. Every record has `CreatedAt`, `UpdatedAt` (UTC), `DeviceId` and `IsDeleted` (soft delete; nothing is hard-deleted).
-3. Data access only through **EF Core** (no SQLite-specific SQL, except the backup command).
-4. Every change is written to the **audit log** automatically (who, what, when).
-
-## 5. Roles
+## 4. People and rights (agreed 7 Dec 2026)
 | Role | Can do |
 |---|---|
-| Admin | Everything: all units, Manage Units, Users, Audit Log, Office Settings, Backup |
-| Officer | The units ticked for them (approvals in later phases) |
-| Clerk | The units ticked for them (data entry in later phases) |
+| Admin | Everything in every unit: Manage Units, Users, Audit Log, Office Settings, Backup |
+| Officer | Works in the units ticked for them; adds entries, **edits or deletes anyone's entries** in those units, sees their reports |
+| Clerk | Works in the units ticked for them; adds entries and **edits only their own** entries |
 
-One person can be in charge of **several units**.
+- One person can be in charge of **several units** (tick-boxes in Users).
+- **After login:** Admin → office Dashboard (all units). One unit → straight to that unit's dashboard.
+  Several units → "Choose your unit", with **Switch unit** in the menu. No unit → "ask the Admin".
+- Inside a unit the menu shows: Unit Dashboard + the unit's apps.
+- Every record stores **who created it** (`CreatedBy`), which is how Clerk rights are checked.
 
-### After login (agreed 7 Dec 2026)
-- **Admin:** office Dashboard with all units; can open any unit and all System pages.
-- **One unit:** goes straight to that unit's dashboard.
-- **Several units:** "Choose your unit" screen first, then that unit's dashboard; **Switch unit** in the menu.
-- **No unit:** a note to ask the Admin.
-- Inside a unit the menu shows only that unit's options.
+## 5. Taxpayers (shared by Record and Tax Liability)
+- **Each unit has its own taxpayer list**; Record and Tax Liability use the **same** list (typed once).
+- Fields: **CNIC, NTN, STRN** (at least one required before saving), **Name**, **Business Name**, **Address**,
+  **Taxpayer Status** (free text).
+- A warning when the same CNIC, NTN or STRN is entered twice in the unit.
 
-## 6. Build plan
+## 6. Apps
+### Record (files)
+- Every file has a **file number** and is either:
+  - **Misc. file:** title / subject, status (free text), or
+  - **Taxpayer file:** linked taxpayer (CNIC/NTN/STRN, name, business name, address) and **Short File Status** (free text).
+- **File movement:** who took a file and when it came back.
+
+### Tax Liability
+- Taxpayers are added here (same list as Record).
+- **Liability:** tax year, tax type, order no. and date, section, amount, recovery stage, remarks.
+- **Payments:** CPR no., date, amount. **Balance** = amount − payments (worked out automatically).
+
+### DAK
+- **Receipt register:** diary no., date, from, letter no. and date, subject, taxpayer (optional), marked to, status, scanned copy.
+- **Despatch register:** despatch no., date, to, subject, mode, linked receipt.
+
+## 7. Reports
+PDF and Excel per app and unit; an office summary for the Admin. Officers see their units' reports.
+
+## 8. Build plan
 | Step | What | Status |
 |---|---|---|
-| 1 | Core: setup, login, units, users, roles, dashboard, audit log, backup | **Done – in review** |
-| 2 | DAK: receipt and despatch registers | Next (plan first) |
-| 3 | Record: files register and file movement | Planned |
-| 4 | Tax Liability: taxpayers, liabilities, payments, recovery | Planned |
+| 0 | Core: setup, login, users, audit log, backup | **Done** |
+| 1 | Units with app ticks, unit dashboard with app tiles, rights groundwork (CreatedBy) | **Done – in review** |
+| 2 | Taxpayers + Record (files, file movement) | Next (plan first) |
+| 3 | Tax Liability (liabilities, payments, balance) | Planned |
+| 4 | DAK (receipt and despatch registers) | Planned |
 | 5 | Reports (PDF / Excel) | Planned |
+| 6 | LAN (several PCs) | When the user says so |
 
-## 7. Working rules
+## 9. Rules built in from day one
+1. **GUID primary keys** on every table.
+2. Every record has `CreatedAt`, `UpdatedAt` (UTC), `DeviceId`, `CreatedBy` and `IsDeleted` (soft delete; nothing is hard-deleted).
+3. Data access only through **EF Core**.
+4. Every change is written to the **audit log** automatically (who, what, when).
+
+## 10. Working rules
 - **Before any change, Claude writes a plan and waits for approval.**
 - Decisions go in this file; every change gets a dated entry in `CHANGELOG.md`.

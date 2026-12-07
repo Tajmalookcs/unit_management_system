@@ -2,6 +2,14 @@
 
 ## 7 Dec 2026
 
+### Step 1: units with apps (approved plan)
+- Units are the office's units (Unit-05, Unit-06…). DAK, Record and Tax Liability are **apps inside each unit**.
+- Manage Units: name, short code, officer in charge, description, and **tick-boxes for the unit's apps**. "Type of work" removed.
+- Unit dashboard: details, a **tile for each app**, and staff. Officers and clerks get Unit Dashboard + the unit's apps in the menu.
+- Each app has its screen with what it will hold (built in steps 2–4).
+- Every record now stores **who created it** (for Officer / Clerk rights).
+- Final plan written into `docs/PROJECT.md` (taxpayers per unit shared by Record and Tax Liability, file types, liability and DAK fields, rights).
+
 ### Units, users and login flow (approved plan)
 - No ready-made units: the Admin creates every unit in Manage Units.
 - A user can have several units: tick-boxes in Add / Edit User (new `UserUnits` table; old single unit moved over on start).
