@@ -2,6 +2,15 @@
 
 ## 7 Dec 2026
 
+### Step 2: Taxpayers and Record (approved plan)
+- **Taxpayers** per unit (shared by Record and Tax Liability): CNIC, NTN, STRN (one required; CNIC/STRN 13 digits, NTN 7-9),
+  name, business name, address, taxpayer status. Search; "save anyway?" warning for a duplicate CNIC / NTN / STRN.
+- **Record:** files register with **Taxpayer file** (pick a taxpayer or add a new one in the same form, short file status)
+  and **Misc. file** (title, status). File number unique in the unit. Search and filter (all / misc / taxpayer / out now).
+- **File page:** details, where the file is now, **Give file / Return file** with dates and remarks, full movement history.
+- **Rights:** a Clerk edits / deletes only their own taxpayers and files; Officer and Admin all. Deletes are soft and audited.
+- Unit dashboard: Record tile shows files, files out and taxpayers. Tax Liability opens the taxpayer list.
+
 ### Step 1: units with apps (approved plan)
 - Units are the office's units (Unit-05, Unit-06…). DAK, Record and Tax Liability are **apps inside each unit**.
 - Manage Units: name, short code, officer in charge, description, and **tick-boxes for the unit's apps**. "Type of work" removed.

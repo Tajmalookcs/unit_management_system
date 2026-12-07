@@ -27,14 +27,15 @@ src/Ums.Data/UmsDbContext.cs      soft delete, time stamps, automatic audit log
 src/Ums.Data/SchemaUpgrade.cs     adds new tables/columns on start
 src/Ums.App/
   App.cs, AppShell.cs (side menu: Dashboard, one item per unit, System), MauiProgram.cs
-  Data/   Db, AppSettings, Auth (users/login), OfficeService (units, dashboard, audit, backup), Log
+  Data/   Db, AppSettings, Auth (users/login, CanEdit), OfficeService (units, dashboard, audit, backup),
+          RecordService (taxpayers, files, file movement), Log
   Pages/  Common (BasePage, FormPage, ListPage, HubPage), LoginPage (+ first-run setup),
           UnitPages (Dashboard, UnitPage = unit dashboard with app tiles, AppPage, UnitsPage), ChooseUnitPage, UsersPage,
-          SystemPages (Settings, Audit Log, Backup)
+          RecordPages (TaxpayersPage, RecordPage, FilePage, forms), SystemPages (Settings, Audit Log, Backup)
   Login flow: LoginPage.StartPage() — Admin → office shell; 1 unit → unit shell; several/none → ChooseUnitPage
   UI/Ui.cs  colours and building blocks (from retail_shop)
 .github/workflows/  build-check (branches), desktop-preview (main → release)
 ```
 
 ## 5. Next
-Step 2: Taxpayers + Record (see docs/PROJECT.md sections 5–6). Plan first, then build.
+Step 3: Tax Liability (see docs/PROJECT.md section 6). Plan first, then build.
