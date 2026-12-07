@@ -21,7 +21,23 @@ public class LoginPage : ContentPage
     public static void EnterApp()
     {
         var window = Application.Current?.Windows.FirstOrDefault();
-        if (window != null) window.Page = new AppShell();
+        if (window != null) window.Page = StartPage();
+    }
+
+    /// <summary>
+    /// Where a user lands after login. Admin: the office dashboard (all units).
+    /// One unit: straight to that unit's dashboard. Several units: choose one first. No unit: a note to ask the Admin.
+    /// </summary>
+    public static Page StartPage()
+    {
+        if (Auth.IsAdmin) return new AppShell();
+        var units = OfficeService.VisibleUnits();
+        if (units.Count == 1)
+        {
+            Auth.ActiveUnitId = units[0].Id;
+            return new AppShell();
+        }
+        return new ChooseUnitPage();
     }
 
     /// <summary>Logs out and returns to the login screen.</summary>

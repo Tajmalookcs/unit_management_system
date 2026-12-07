@@ -35,7 +35,7 @@ public class App : Application
     protected override Window CreateWindow(IActivationState? activationState)
     {
         // "Remember me" logs straight in; otherwise show the login screen.
-        Page start = Auth.TryAutoLogin() ? new AppShell() : new Pages.LoginPage();
+        Page start = Auth.TryAutoLogin() ? Pages.LoginPage.StartPage() : new Pages.LoginPage();
         return new Window(start) { Title = AppSettings.WindowTitle };
     }
 }

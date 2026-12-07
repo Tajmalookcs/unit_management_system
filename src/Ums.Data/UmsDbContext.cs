@@ -16,6 +16,7 @@ public class UmsDbContext : DbContext
 
     public DbSet<Unit> Units => Set<Unit>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<UserUnit> UserUnits => Set<UserUnit>();
     public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
     public DbSet<Setting> Settings => Set<Setting>();
 
@@ -47,6 +48,8 @@ public class UmsDbContext : DbContext
         b.Entity<Unit>().HasIndex(u => u.Code);
         b.Entity<User>().HasIndex(u => u.Username);
         b.Entity<AuditEntry>().HasIndex(a => a.At);
+        b.Entity<UserUnit>().HasIndex(x => x.UserId);
+        b.Entity<UserUnit>().HasIndex(x => x.UnitId);
         b.Entity<Setting>().HasKey(s => s.Key);
     }
 

@@ -18,9 +18,25 @@ public class AppShell : Shell
     public static bool MenuChanged { get; set; }
     private static List<MenuEntry> _menu = new();
 
-    /// <summary>The menu: Dashboard, one item per unit (from the database), then System.</summary>
+    /// <summary>
+    /// The menu. Admin: office Dashboard, every unit, then System.
+    /// Officer / Clerk: only the unit they chose after login (its dashboard; registers come in later phases).
+    /// </summary>
     private static List<MenuEntry> BuildEntries()
     {
+        if (!Auth.IsAdmin)
+        {
+            var unit = Auth.ActiveUnitId is Guid active ? OfficeService.FindUnit(active) : null;
+            var own = new List<MenuEntry>();
+            if (unit != null && Auth.CanSee(unit))
+            {
+                var id = unit.Id;
+                own.Add(new(unit.Name, "", "", null));
+                own.Add(new(null, UnitRoute(unit), "Unit Dashboard", () => new UnitPage(id), Icon: Ui.Glyph.Home));
+            }
+            return own;
+        }
+
         var list = new List<MenuEntry>
         {
             new("Office", "", "", null),
@@ -56,6 +72,12 @@ public class AppShell : Shell
 
     private static bool Visible(MenuEntry m) => !m.AdminOnly || Auth.IsAdmin;
 
+    /// <summary>First screen: the office Dashboard for the Admin, the unit's dashboard for everyone else.</summary>
+    private static string HomeRoute => _menu.FirstOrDefault(m => m.Make != null)?.Route ?? "dashboard";
+
+    /// <summary>True when the user works in more than one unit (then the menu offers "Switch unit").</summary>
+    public static bool CanSwitchUnit => !Auth.IsAdmin && OfficeService.VisibleUnits().Count > 1;
+
     public AppShell()
     {
         // Desktop: each page shows the side menu itself (BasePage), so it never collapses.
@@ -66,7 +88,7 @@ public class AppShell : Shell
         Shell.SetTitleColor(this, Ui.Ink);
 
         _menu = BuildEntries();
-        _current = "dashboard";
+        _current = HomeRoute;
         foreach (var m in _menu.Where(m => m.Make != null && Visible(m)))
         {
             var make = m.Make!;
@@ -82,13 +104,13 @@ public class AppShell : Shell
     }
 
     /// <summary>Starts the shell again (after units or the user's unit change, so the menu is up to date).</summary>
-    public static void Reload(string route = "dashboard")
+    public static void Reload(string? route = null)
     {
         var window = Application.Current?.Windows.FirstOrDefault();
         if (window == null) return;
         var shell = new AppShell();
         window.Page = shell;
-        if (route != "dashboard") _ = shell.OpenAsync(route);
+        if (route != null && route != HomeRoute) _ = shell.OpenAsync(route);
     }
 
     /// <summary>Rebuilds the side menu (called after settings change).</summary>
@@ -109,7 +131,8 @@ public class AppShell : Shell
 
         var names = new VerticalStackLayout { Spacing = 0, VerticalOptions = LayoutOptions.Center };
         names.Add(new Label { Text = AppSettings.OfficeName, FontSize = 15, FontFamily = Ui.FontStrong, TextColor = Ui.Ink, LineBreakMode = LineBreakMode.WordWrap });
-        var subtitle = AppSettings.MenuSubtitle;
+        var activeUnit = !Auth.IsAdmin && Auth.ActiveUnitId is Guid au ? OfficeService.FindUnit(au) : null;
+        var subtitle = activeUnit != null ? activeUnit.Name : AppSettings.MenuSubtitle;
         if (subtitle.Length > 0)
             names.Add(new Label { Text = subtitle, FontSize = 11, TextColor = Ui.Muted, LineBreakMode = LineBreakMode.WordWrap });
         var header = new Grid
@@ -131,7 +154,7 @@ public class AppShell : Shell
             Content = header
         };
         var homeTap = new TapGestureRecognizer();
-        homeTap.Tapped += async (_, _) => await ((AppShell)Shell.Current).OpenAsync("dashboard");
+        homeTap.Tapped += async (_, _) => await ((AppShell)Shell.Current).OpenAsync(HomeRoute);
         headerBox.GestureRecognizers.Add(homeTap);
         stack.Add(headerBox);
 
@@ -144,8 +167,8 @@ public class AppShell : Shell
                 var any = _menu.Skip(i + 1).TakeWhile(x => x.Head == null).Any(Visible);
                 if (!any)
                 {
-                    if (m.Head == "Units")
-                        stack.Add(new Label { Text = "No unit assigned to you yet. Ask the Admin.", FontSize = 12, TextColor = Ui.Muted, Margin = new Thickness(14, 6) });
+                    if (m.Head == "Units" && Auth.IsAdmin)
+                        stack.Add(new Label { Text = "No units yet. Add them in Manage Units.", FontSize = 12, TextColor = Ui.Muted, Margin = new Thickness(14, 6) });
                     continue;
                 }
                 stack.Add(new Label
@@ -190,6 +213,13 @@ public class AppShell : Shell
             Text = $"{Auth.CurrentName} · {who}", FontSize = 12, FontFamily = Ui.FontStrong,
             TextColor = Ui.Ink, Margin = new Thickness(14, 0, 0, 2)
         });
+        if (CanSwitchUnit)
+            stack.Add(SideLink(Ui.Glyph.Stack, "Switch unit", () =>
+            {
+                var window = Application.Current?.Windows.FirstOrDefault();
+                if (window != null) window.Page = new ChooseUnitPage();
+                return Task.CompletedTask;
+            }));
         stack.Add(SideLink(Ui.Glyph.Key, "Change password", async () => await Shell.Current.Navigation.PushAsync(AccountForms.ChangePassword())));
         stack.Add(SideLink(Ui.Glyph.Logout, "Log out", async () =>
         {

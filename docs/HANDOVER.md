@@ -22,14 +22,16 @@ A Windows desktop app for the units of a government office (FBR field formation)
 
 ## 4. Repository layout
 ```
-src/Ums.Core/Models/Entities.cs   Unit, User, Roles, AuditEntry, Setting
+src/Ums.Core/Models/Entities.cs   Unit, User, UserUnit (user ↔ units), Roles, AuditEntry, Setting
 src/Ums.Data/UmsDbContext.cs      soft delete, time stamps, automatic audit log
 src/Ums.Data/SchemaUpgrade.cs     adds new tables/columns on start
 src/Ums.App/
   App.cs, AppShell.cs (side menu: Dashboard, one item per unit, System), MauiProgram.cs
   Data/   Db, AppSettings, Auth (users/login), OfficeService (units, dashboard, audit, backup), Log
   Pages/  Common (BasePage, FormPage, ListPage, HubPage), LoginPage (+ first-run setup),
-          UnitPages (Dashboard, UnitPage, UnitsPage), UsersPage, SystemPages (Settings, Audit Log, Backup)
+          UnitPages (Dashboard, UnitPage, UnitsPage), ChooseUnitPage (after login), UsersPage,
+          SystemPages (Settings, Audit Log, Backup)
+  Login flow: LoginPage.StartPage() — Admin → office shell; 1 unit → unit shell; several/none → ChooseUnitPage
   UI/Ui.cs  colours and building blocks (from retail_shop)
 .github/workflows/  build-check (branches), desktop-preview (main → release)
 ```

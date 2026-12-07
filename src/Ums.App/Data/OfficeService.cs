@@ -61,8 +61,9 @@ public static class OfficeService
     public static string? DeleteUnit(Guid id)
     {
         using var db = Db.Open();
-        if (db.Users.Any(u => u.UnitId == id))
-            return "This unit still has users. Move them to another unit first, or switch the unit off instead.";
+        var staffIds = db.UserUnits.Where(x => x.UnitId == id).Select(x => x.UserId).ToList();
+        if (db.Users.Any(u => staffIds.Contains(u.Id)))
+            return "This unit still has users. Untick it for them in Users first, or switch the unit off instead.";
         var unit = db.Units.Find(id);
         if (unit == null) return "Unit not found.";
         db.Units.Remove(unit); // soft delete (kept in the database, hidden everywhere)
@@ -74,7 +75,8 @@ public static class OfficeService
     public static List<User> UnitStaff(Guid unitId)
     {
         using var db = Db.Open();
-        return db.Users.AsNoTracking().Where(u => u.UnitId == unitId).ToList()
+        var ids = db.UserUnits.Where(x => x.UnitId == unitId).Select(x => x.UserId).ToList();
+        return db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToList()
             .OrderBy(u => u.Role).ThenBy(u => u.DisplayName).ToList();
     }
 

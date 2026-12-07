@@ -88,7 +88,7 @@ public class UnitPage : BasePage
 
         Add(Ui.H2("Staff"));
         var staff = OfficeService.UnitStaff(unit.Id);
-        if (staff.Count == 0) Add(Ui.Small(Auth.IsAdmin ? "No users in this unit yet. Add them in Users." : "No users in this unit yet."));
+        if (staff.Count == 0) Add(Ui.Small(Auth.IsAdmin ? "No users in this unit yet. Tick this unit for them in Users." : "No users in this unit yet."));
         foreach (var s in staff)
             Add(Ui.Row(new RowData(s.DisplayName, s.Designation.Length > 0 ? s.Designation : "@" + s.Username, "",
                 s.IsActive ? s.Role : "Switched off", !s.IsActive)));
@@ -114,7 +114,7 @@ public class UnitsPage : BasePage
             Add(Ui.Small("Only the Admin can manage units."));
             return;
         }
-        Add(Ui.Small("Each unit gets its own item in the side menu. Users see only their own unit; the Admin sees all."));
+        Add(Ui.Small("Only the Admin creates units. Tick a user's units in Users: they see only those units; the Admin sees all."));
         Add(Ui.Primary("+ Add Unit", async (_, _) => await Go(UnitForm(null))));
 
         foreach (var u in OfficeService.Units())

@@ -2,6 +2,12 @@
 
 ## 7 Dec 2026
 
+### Units, users and login flow (approved plan)
+- No ready-made units: the Admin creates every unit in Manage Units.
+- A user can have several units: tick-boxes in Add / Edit User (new `UserUnits` table; old single unit moved over on start).
+- After login: one unit → straight to that unit's dashboard; several → "Choose your unit", with **Switch unit** in the menu; none → ask the Admin.
+- Inside a unit the menu shows only that unit. The Admin keeps the office dashboard, all units and System.
+
 ### Phase 1: Core (approved plan)
 - New solution like retail_shop: `Ums.Core` (models), `Ums.Data` (EF Core + SQLite), `Ums.App` (.NET MAUI, Windows).
 - First start: enter office details and create the Admin login.

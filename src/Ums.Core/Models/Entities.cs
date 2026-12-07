@@ -62,7 +62,7 @@ public class User : BaseEntity
     /// <summary>e.g. Assistant Commissioner, Inspector, UDC.</summary>
     public string Designation { get; set; } = string.Empty;
     public string Role { get; set; } = Roles.Clerk;
-    /// <summary>The unit this user works in (empty for an Admin who sees all units).</summary>
+    /// <summary>Old single-unit field (first build). Units now live in <see cref="UserUnit"/>; kept only to move old data.</summary>
     public Guid? UnitId { get; set; }
     public string PasswordHash { get; set; } = string.Empty;
     public string PasswordSalt { get; set; } = string.Empty;
@@ -70,6 +70,14 @@ public class User : BaseEntity
     /// <summary>Hash of the "remember me" token kept on this PC (empty = not remembered).</summary>
     public string RememberTokenHash { get; set; } = string.Empty;
     public DateTime? LastLogin { get; set; }
+}
+
+/// <summary>A unit a user works in. One user can be in charge of several units.</summary>
+public class UserUnit
+{
+    public long Id { get; set; }
+    public Guid UserId { get; set; }
+    public Guid UnitId { get; set; }
 }
 
 // ---------------------------------------------------------------- System

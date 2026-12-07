@@ -30,17 +30,15 @@ public static class Db
         // Add any tables/columns that a newer app version needs, keeping existing data.
         SchemaUpgrade.Upgrade(db);
 
-        // First run: the three units agreed in phase 1. More can be added in Units.
-        if (!db.Units.IgnoreQueryFilters().Any())
+        // Units are created by the Admin (Manage Units); nothing is made automatically.
+        // Users from the first build kept one unit in User.UnitId: move it to the UserUnits table.
+        foreach (var u in db.Users.IgnoreQueryFilters().Where(u => u.UnitId != null).ToList())
         {
-            db.Units.Add(new Unit { Name = "DAK (Receipt / Despatch)", Code = "DAK", Kind = UnitKinds.Dak, SortOrder = 1,
-                Description = "Letters received and sent by the office." });
-            db.Units.Add(new Unit { Name = "Record (Files)", Code = "REC", Kind = UnitKinds.Record, SortOrder = 2,
-                Description = "Office files: where each file is and who has it." });
-            db.Units.Add(new Unit { Name = "Tax Liability", Code = "TAX", Kind = UnitKinds.TaxLiability, SortOrder = 3,
-                Description = "Tax liabilities of taxpayers of this formation, payments and recovery." });
-            db.SaveChanges();
+            if (!db.UserUnits.Any(x => x.UserId == u.Id && x.UnitId == u.UnitId))
+                db.UserUnits.Add(new UserUnit { UserId = u.Id, UnitId = u.UnitId!.Value });
+            u.UnitId = null;
         }
+        db.SaveChanges();
 
         AppSettings.Load(db);
     }

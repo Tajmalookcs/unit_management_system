@@ -387,9 +387,42 @@ public class FormPage : BasePage
     /// <summary>Position of the chosen item in a Choice list (-1 if none).</summary>
     public int Index(string key) => _inputs.TryGetValue(key, out var v) && v is Picker p ? p.SelectedIndex : -1;
 
+    private readonly Dictionary<string, List<CheckBox>> _checks = new();
+
+    /// <summary>A list of tick-boxes (e.g. the units a user works in). Read back with <see cref="Checked"/>.</summary>
+    public void Checks(string key, string label, IReadOnlyList<string> items, ISet<int> ticked)
+    {
+        var boxes = new List<CheckBox>();
+        var stack = new VerticalStackLayout { Spacing = 0 };
+        for (int i = 0; i < items.Count; i++)
+        {
+            var box = new CheckBox { Color = Ui.Brand, IsChecked = ticked.Contains(i), VerticalOptions = LayoutOptions.Center };
+            var text = new Label { Text = items[i], FontSize = 14, TextColor = Ui.Ink, VerticalOptions = LayoutOptions.Center };
+            var tap = new TapGestureRecognizer();
+            tap.Tapped += (_, _) => box.IsChecked = !box.IsChecked;
+            text.GestureRecognizers.Add(tap);
+            var row = new HorizontalStackLayout { Spacing = 6 };
+            row.Add(box);
+            row.Add(text);
+            stack.Add(row);
+            boxes.Add(box);
+        }
+        if (items.Count == 0) stack.Add(Ui.Small("Nothing to choose yet."));
+        _checks[key] = boxes;
+        var s = new VerticalStackLayout { Spacing = 3 };
+        s.Add(new Label { Text = label, FontSize = 12, FontFamily = Ui.FontStrong, TextColor = Ui.Ink, Margin = new Thickness(4, 0, 0, 0) });
+        s.Add(Ui.Well(stack));
+        Add(s);
+    }
+
+    /// <summary>Positions of the ticked boxes in a <see cref="Checks"/> list.</summary>
+    public List<int> Checked(string key) =>
+        _checks.TryGetValue(key, out var boxes) ? Enumerable.Range(0, boxes.Count).Where(i => boxes[i].IsChecked).ToList() : new List<int>();
+
     protected override void Build()
     {
         _inputs.Clear();
+        _checks.Clear();
         Add(Ui.H1(Title));
         _fields(this);
         Add(Ui.Primary(_saveText, async (_, _) =>

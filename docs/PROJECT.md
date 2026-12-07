@@ -17,7 +17,8 @@ Units agreed so far (7 Dec 2026):
 | **Record** | Office files: where each file is and who has it |
 | **Tax Liability** | Tax liabilities of the formation's taxpayers, payments and recovery |
 
-More units can be added from the app (Manage Units) and their screens agreed later.
+**Only the Admin creates units** (Manage Units); a new install starts with no units.
+Each unit has a type (DAK, Record, Tax Liability, Other) so the right screens attach to it.
 
 ## 2. Technology (agreed 7 Dec 2026: same as retail_shop)
 
@@ -47,8 +48,17 @@ More units can be added from the app (Manage Units) and their screens agreed lat
 | Role | Can do |
 |---|---|
 | Admin | Everything: all units, Manage Units, Users, Audit Log, Office Settings, Backup |
-| Officer | Their own unit (approvals in later phases) |
-| Clerk | Their own unit (data entry in later phases) |
+| Officer | The units ticked for them (approvals in later phases) |
+| Clerk | The units ticked for them (data entry in later phases) |
+
+One person can be in charge of **several units**.
+
+### After login (agreed 7 Dec 2026)
+- **Admin:** office Dashboard with all units; can open any unit and all System pages.
+- **One unit:** goes straight to that unit's dashboard.
+- **Several units:** "Choose your unit" screen first, then that unit's dashboard; **Switch unit** in the menu.
+- **No unit:** a note to ask the Admin.
+- Inside a unit the menu shows only that unit's options.
 
 ## 6. Build plan
 | Step | What | Status |
