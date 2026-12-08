@@ -120,6 +120,8 @@ public static class RecordService
         Guard(row.UnitId, row);
         if (db.Files.Any(f => f.TaxpayerId == id))
             return "This taxpayer has a file in Record. Delete or change that file first.";
+        if (db.Liabilities.Any(l => l.TaxpayerId == id))
+            return "This taxpayer has liabilities in Tax Liability. Delete those first.";
         db.Taxpayers.Remove(row); // soft delete
         db.SaveChanges();
         return null;

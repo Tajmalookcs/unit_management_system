@@ -58,7 +58,12 @@ Later, when the user says so: several PCs over the **LAN** sharing SQL Server Ex
 ### Tax Liability
 - Taxpayers are added here (same list as Record).
 - **Liability:** tax year, tax type, order no. and date, section, amount, recovery stage, remarks.
-- **Payments:** CPR no., date, amount. **Balance** = amount − payments (worked out automatically).
+- **Payments:** CPR no. (unique in the unit), date, amount. **Balance** = amount − payments (worked out automatically); 0 or less = "Fully paid".
+- **Tax types:** Income Tax, Sales Tax, FED, Withholding, Other.
+- **Recovery stages:** Demand raised, Notice issued, Appeal pending, Stay granted, Attachment, Recovered, Written off.
+- **Tax Liability home:** total demand, paid, balance, outstanding count; + Liability, Taxpayers; search; filters
+  (all / outstanding / fully paid, tax year, tax type, stage). **Liability page:** details, payments, + Payment.
+- Taxpayer form shows the taxpayer's liabilities and balance, with a Liabilities button. Unit tile shows outstanding balance.
 
 ### DAK
 - **Numbering:** both registers use the unit's name and a running number, e.g. **Unit-05-1, Unit-05-2…**
@@ -79,8 +84,8 @@ PDF and Excel per app and unit; an office summary for the Admin. Officers see th
 | 0 | Core: setup, login, users, audit log, backup | **Done** |
 | 1 | Units with app ticks, unit dashboard with app tiles, rights groundwork (CreatedBy) | **Done** |
 | 2 | Taxpayers + Record (files, file movement) | **Done** |
-| 4 | DAK (receipt and despatch registers) — built before step 3 | **Done – in review** |
-| 3 | Tax Liability (liabilities, payments, balance) | Next (plan first) |
+| 4 | DAK (receipt and despatch registers) — built before step 3 | **Done** |
+| 3 | Tax Liability (liabilities, payments, balance) | **Done – in review** |
 | 5 | Reports (PDF / Excel) | Planned |
 | 6 | LAN (several PCs) | When the user says so |
 

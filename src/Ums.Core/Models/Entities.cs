@@ -224,6 +224,44 @@ public class DakDespatch : BaseEntity
     public string ScanFile { get; set; } = string.Empty;
 }
 
+// ---------------------------------------------------------------- Tax Liability
+
+public static class TaxTypes
+{
+    public static readonly string[] All = { "Income Tax", "Sales Tax", "FED", "Withholding", "Other" };
+}
+
+public static class RecoveryStages
+{
+    public static readonly string[] All =
+        { "Demand raised", "Notice issued", "Appeal pending", "Stay granted", "Attachment", "Recovered", "Written off" };
+}
+
+/// <summary>A tax demand against a taxpayer of the unit. Balance = Amount − payments (worked out, not stored).</summary>
+public class Liability : BaseEntity
+{
+    public Guid UnitId { get; set; }
+    public Guid TaxpayerId { get; set; }
+    public int TaxYear { get; set; }
+    public string TaxType { get; set; } = "Income Tax";
+    public string OrderNo { get; set; } = string.Empty;
+    public DateTime? OrderDate { get; set; }
+    public string Section { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public string Stage { get; set; } = "Demand raised";
+    public string Remarks { get; set; } = string.Empty;
+}
+
+/// <summary>A payment against a liability (CPR = computerised payment receipt).</summary>
+public class LiabilityPayment : BaseEntity
+{
+    public Guid LiabilityId { get; set; }
+    public string CprNo { get; set; } = string.Empty;
+    public DateTime PaidOn { get; set; } = DateTime.Today;
+    public decimal Amount { get; set; }
+    public string Remarks { get; set; } = string.Empty;
+}
+
 // ---------------------------------------------------------------- System
 
 /// <summary>One line in the audit log: who changed what, and when. Written automatically on every save.</summary>

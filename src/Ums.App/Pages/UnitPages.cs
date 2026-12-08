@@ -105,7 +105,7 @@ public class UnitPage : BasePage
         var counts = app switch
         {
             UnitApps.Record => RecordService.Counts(unit.Id) is var c ? $"{c.Files} files · {c.Out} out · {RecordService.TaxpayerCount(unit.Id)} taxpayers" : "",
-            UnitApps.TaxLiability => $"{RecordService.TaxpayerCount(unit.Id)} taxpayers",
+            UnitApps.TaxLiability => TaxService.UnitTotals(unit.Id) is var t ? $"{t.Outstanding} outstanding · balance {TaxService.Money(t.Balance)}" : "",
             UnitApps.Dak => DakService.Counts(unit.Id) is var d ? $"{d.Pending} pending · {d.ReceivedToday} received today · {d.SentToday} sent today" : "",
             _ => ""
         };
@@ -124,8 +124,7 @@ public class UnitPage : BasePage
 }
 
 /// <summary>
-/// One app of one unit (DAK, Record or Tax Liability). Step 1 shows what the app will hold;
-/// its registers are built in the next steps.
+/// Placeholder for an app that is not built yet (all three apps are built now; kept for apps added later).
 /// </summary>
 public class AppPage : BasePage
 {
@@ -138,11 +137,12 @@ public class AppPage : BasePage
         _app = app;
     }
 
-    /// <summary>The screen for an app of a unit: Record and DAK are built; Tax Liability shows what it will hold.</summary>
+    /// <summary>The screen for an app of a unit (DAK, Record, Tax Liability).</summary>
     public static Page Make(Guid unitId, string app) => app switch
     {
         UnitApps.Record => new RecordPage(unitId),
         UnitApps.Dak => new DakPage(unitId),
+        UnitApps.TaxLiability => new TaxLiabilityPage(unitId),
         _ => new AppPage(unitId, app)
     };
 
@@ -164,34 +164,7 @@ public class AppPage : BasePage
         Add(head);
         Add(Ui.Small(UnitApps.Describe(_app)));
 
-        var (step, parts) = _app switch
-        {
-            UnitApps.Record => ("step 2", new[]
-            {
-                "Taxpayers of this unit: CNIC, NTN, STRN (one is required), name, business name, address, taxpayer status.",
-                "Files register: file number; Misc. file (title, status) or Taxpayer file (linked taxpayer, short file status).",
-                "File movement: who took a file and when it came back."
-            }),
-            UnitApps.TaxLiability => ("step 3", new[]
-            {
-                "Taxpayers: ready now (the same list as Record).",
-                "Liabilities: tax year, tax type, order no. and date, section, amount, recovery stage, remarks.",
-                "Payments: CPR no., date, amount. The balance is worked out automatically."
-            }),
-            _ => ("a later step", Array.Empty<string>())
-        };
-
-        if (_app == UnitApps.TaxLiability)
-        {
-            // The taxpayer list is ready (step 2) and shared with Record.
-            Add(Ui.Pill($"Taxpayers ({RecordService.TaxpayerCount(_unitId)})", async (_, _) => await Go(new TaxpayersPage(_unitId))));
-        }
-
-        var box = new VerticalStackLayout { Spacing = 6 };
-        box.Add(new Label { Text = "What this app will hold", FontSize = 15, FontFamily = Ui.FontStrong, TextColor = Ui.Ink });
-        foreach (var p in parts) box.Add(Ui.Small("• " + p));
-        box.Add(Ui.Badge($"Coming in {step}", true));
-        Add(Ui.Card(box));
+        Add(Ui.Card(Ui.Small("This app is not built yet.")));
 
         var rights = Auth.IsAdmin ? "Admin: you can do everything here."
             : Auth.Current?.Role == Roles.Officer ? "Officer: you can add entries, edit or delete anyone's entries in this unit, and see reports."

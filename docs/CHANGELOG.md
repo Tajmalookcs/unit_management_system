@@ -1,5 +1,16 @@
 # Changelog
 
+## 8 Dec 2026
+
+### Step 3: Tax Liability (approved plan)
+- **Liability** per taxpayer of the unit: tax year, tax type, order no. and date, section, amount of demand, recovery stage, remarks.
+- **Payments:** CPR no. (unique in the unit), date, amount, remarks. Balance worked out automatically; "Fully paid" at 0.
+- **Tax Liability home:** total demand, paid, balance, outstanding; search; filters by status, tax year, tax type and stage.
+- **Liability page:** details, totals, payments list, + Payment, Edit.
+- Taxpayer form: liabilities summary and a Liabilities button. A taxpayer with liabilities can't be deleted.
+- Unit dashboard: Tax Liability tile shows outstanding count and balance. Same rights; everything audited.
+- DAK tested by the user and marked Done.
+
 ## 7 Dec 2026
 
 ### DAK: receipt and despatch registers (approved plan, built before Tax Liability)

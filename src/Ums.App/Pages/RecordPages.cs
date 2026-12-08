@@ -66,17 +66,28 @@ public static class TaxpayerForms
     public static Page Form(Guid unitId, Taxpayer? t)
     {
         bool canEdit = t == null || Auth.CanEdit(t);
+
+        // Liabilities of this taxpayer (when the unit uses Tax Liability).
+        var unit = OfficeService.FindUnit(unitId);
+        bool hasTax = t != null && unit != null && UnitApps.Of(unit).Contains(UnitApps.TaxLiability);
+        var totals = hasTax ? TaxService.TotalsOf(TaxService.Rows(unitId, new TaxService.Query(TaxpayerId: t!.Id))) : null;
+        (string Text, Func<Task> Run)? liabilities = null;
+        if (hasTax)
+            liabilities = ($"Liabilities ({totals!.Count})", () => Shell.Current.Navigation.PushAsync(new TaxLiabilityPage(unitId, t!.Id)));
+
         return new FormPage(t == null ? "Add taxpayer" : t.Name, f =>
         {
             if (!canEdit) f.Note("A Clerk can change only the entries they made. You can view this taxpayer.");
             Fields(f, t);
             f.Text("status", "Taxpayer status", "e.g. Active, Inactive, Non-filer", value: t?.Status);
+            if (t != null && totals != null && totals.Count > 0)
+                f.Note($"Tax Liability: {totals.Count} liabilities, {totals.Outstanding} outstanding, balance {TaxService.Money(totals.Balance)}.");
             if (t != null) f.Note($"Added by {t.CreatedBy} on {t.CreatedAt.ToLocalTime():d MMM yyyy}.");
         }, t == null ? "Save taxpayer" : "Save changes", f =>
         {
             RecordService.SaveTaxpayer(unitId, t?.Id, Read(f, f.Get("status")), f.Confirmed);
             return null;
-        }, t == null || !canEdit ? null : () => RecordService.DeleteTaxpayer(t.Id));
+        }, t == null || !canEdit ? null : () => RecordService.DeleteTaxpayer(t.Id), liabilities);
     }
 }
 

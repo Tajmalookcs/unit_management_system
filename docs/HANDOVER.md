@@ -1,6 +1,6 @@
 # Unit Management System — Handover Summary (for a new chat)
 
-_Last updated: 7 Dec 2026 (core, units, Record and DAK built)._ Full decisions are in `docs/PROJECT.md`, change history in `docs/CHANGELOG.md`.
+_Last updated: 7 Dec 2026 (core, units, Record, DAK and Tax Liability built)._ Full decisions are in `docs/PROJECT.md`, change history in `docs/CHANGELOG.md`.
 
 ## 1. What we are building
 A Windows desktop app for the units of a government office (FBR field formation): DAK, Record, Tax Liability.
@@ -28,14 +28,16 @@ src/Ums.Data/SchemaUpgrade.cs     adds new tables/columns on start
 src/Ums.App/
   App.cs, AppShell.cs (side menu: Dashboard, one item per unit, System), MauiProgram.cs
   Data/   Db, AppSettings, Auth (users/login, CanEdit), OfficeService (units, dashboard, audit, backup),
-          RecordService (taxpayers, files, file movement), DakService (receipts, despatches, numbering, scans), Log
+          RecordService (taxpayers, files, file movement), DakService (receipts, despatches, numbering, scans),
+          TaxService (liabilities, payments, balance), Log
   Pages/  Common (BasePage, FormPage, ListPage, HubPage), LoginPage (+ first-run setup),
           UnitPages (Dashboard, UnitPage = unit dashboard with app tiles, AppPage, UnitsPage), ChooseUnitPage, UsersPage,
-          RecordPages (TaxpayersPage, RecordPage, FilePage, forms), DakPages (DakPage, ReceiptPage, forms), SystemPages (Settings, Audit Log, Backup)
+          RecordPages (TaxpayersPage, RecordPage, FilePage, forms), DakPages (DakPage, ReceiptPage, forms),
+          TaxPages (TaxLiabilityPage, LiabilityPage, forms), SystemPages (Settings, Audit Log, Backup)
   Login flow: LoginPage.StartPage() — Admin → office shell; 1 unit → unit shell; several/none → ChooseUnitPage
   UI/Ui.cs  colours and building blocks (from retail_shop)
 .github/workflows/  build-check (branches), desktop-preview (main → release)
 ```
 
 ## 5. Next
-Step 3: Tax Liability (see docs/PROJECT.md section 6). Plan first, then build.
+Step 5: Reports (PDF / Excel). Plan first, then build.
