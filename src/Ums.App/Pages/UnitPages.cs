@@ -72,6 +72,8 @@ public class UnitPage : BasePage
         if (unit.InCharge.Length > 0) info.Add($"In charge: {unit.InCharge}");
         if (unit.Description.Length > 0) info.Add(unit.Description);
         Add(Ui.Small(string.Join(" · ", info)));
+        if (Auth.CanSeeReports)
+            Add(Ui.Pill("Reports", async (_, _) => await Go(new ReportsPage(unit.Id)), primary: false));
 
         Add(Ui.H2("Apps"));
         var apps = UnitApps.Of(unit);

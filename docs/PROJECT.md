@@ -76,7 +76,14 @@ Later, when the user says so: several PCs over the **LAN** sharing SQL Server Ex
 - **Receipt page:** details, scanned copy, replies sent, + Reply. The unit tile shows pending letters. Scans are included in Backup.
 
 ## 7. Reports
-PDF and Excel per app and unit; an office summary for the Admin. Officers see their units' reports.
+PDF and Excel per app and unit; an office summary for the Admin. Officers see their units' reports; Clerks don't.
+- **DAK:** receipt register (date range), pending letters (days pending), despatch register (date range).
+- **Record:** files register (all / Misc. / Taxpayer), files out now (with whom, since, days out).
+- **Tax Liability:** liability register (tax year, type, stage; demand, paid, balance), outstanding by taxpayer, payments received (date range).
+- **Office summary (Admin):** per unit: letters received / pending / sent, files / out, taxpayers, demand / paid / balance.
+- Options → on-screen preview → **Save PDF** / **Save Excel** into `Documents\UMS Reports` (opens automatically). PDF has office,
+  unit, title, period, printed by / when, page x of y, totals. Every saved report is in the audit log.
+- Libraries: PDFsharp/MigraDoc (MIT) and ClosedXML (MIT), offline, no fee (see docs/licences).
 
 ## 8. Build plan
 | Step | What | Status |
@@ -85,8 +92,8 @@ PDF and Excel per app and unit; an office summary for the Admin. Officers see th
 | 1 | Units with app ticks, unit dashboard with app tiles, rights groundwork (CreatedBy) | **Done** |
 | 2 | Taxpayers + Record (files, file movement) | **Done** |
 | 4 | DAK (receipt and despatch registers) — built before step 3 | **Done** |
-| 3 | Tax Liability (liabilities, payments, balance) | **Done – in review** |
-| 5 | Reports (PDF / Excel) | Planned |
+| 3 | Tax Liability (liabilities, payments, balance) | **Done** |
+| 5 | Reports (PDF / Excel) | **Done – in review** |
 | 6 | LAN (several PCs) | When the user says so |
 
 ## 9. Rules built in from day one
