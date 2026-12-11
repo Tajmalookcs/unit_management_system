@@ -330,4 +330,25 @@ public static class ReportService
 
     public static Task Open(string path) =>
         Launcher.Default.OpenAsync(new OpenFileRequest(Path.GetFileName(path), new ReadOnlyFile(path)));
+
+    /// <summary>Saves a despatch list for the courier as "pdf" or "xlsx", writes it in the audit log, and returns the file path.</summary>
+    public static string SaveDespatchList(Unit unit, DateTime date, IReadOnlyList<ReportExport.DespatchLine> lines, string kind)
+    {
+        var formation = AppSettings.Formation.Trim();
+        var heading = formation.Length > 0 ? $"{unit.Name}, {formation}" : unit.Name;
+        var office = AppSettings.OfficeName;
+        Directory.CreateDirectory(ReportFolder);
+        var name = $"Despatch list {unit.Name} {date:yyyy-MM-dd} {DateTime.Now:HHmmss}";
+        var safe = new string(name.Select(c => char.IsLetterOrDigit(c) || c == '-' ? c : '_').ToArray());
+        var path = Path.Combine(ReportFolder, $"{safe}.{kind}");
+        if (kind == "pdf") ReportExport.DespatchListPdf(heading, office, lines, path);
+        else ReportExport.DespatchListExcel(heading, office, lines, path);
+        using (var db = Db.Open())
+        {
+            db.Audit("Report", "Despatch list", $"{unit.Name} · {date:dd-MM-yyyy} · {kind.ToUpperInvariant()} · {lines.Count} letters");
+            db.SaveChanges();
+        }
+        Log.Info($"Despatch list saved: {path}");
+        return path;
+    }
 }

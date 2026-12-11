@@ -292,6 +292,16 @@ public static class DakService
         return list.OrderByDescending(d => d.SentOn).ThenByDescending(d => d.Year).ThenByDescending(d => d.Seq).ToList();
     }
 
+    /// <summary>Despatches sent on one day, in number order (for the courier's despatch list).</summary>
+    public static List<DakDespatch> DespatchesOn(Guid unitId, DateTime day)
+    {
+        using var db = Db.Open();
+        var d0 = day.Date;
+        var d1 = d0.AddDays(1);
+        return db.Despatches.AsNoTracking().Where(d => d.UnitId == unitId && d.SentOn >= d0 && d.SentOn < d1)
+            .ToList().OrderBy(d => d.Seq).ThenBy(d => d.DespatchNo).ToList();
+    }
+
     /// <summary>Despatches that answer a receipt.</summary>
     public static List<DakDespatch> Replies(Guid receiptId)
     {

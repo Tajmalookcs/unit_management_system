@@ -26,7 +26,7 @@ public static class ReportExport
         }
 
         public FontResolverInfo? ResolveTypeface(string familyName, bool isBold, bool isItalic) =>
-            new(isBold ? "ums-bold" : "ums-regular");
+            new(isBold ? "ums-bold" : "ums-regular", false, isItalic);
 
         public byte[]? GetFont(string faceName)
         {
@@ -208,5 +208,107 @@ public static class ReportExport
             }
             if (total) cell.Style.Font.Bold = true;
         }
+    }
+
+    // ---------------------------------------------------------------- despatch list (for the courier / dak despatcher)
+
+    /// <summary>One line of a despatch list: Sr., despatch no., particulars (to whom).</summary>
+    public record DespatchLine(int Sr, string No, string Particulars);
+
+    private static object NoValue(string no) => int.TryParse(no, out var n) ? n : no;
+
+    public static void DespatchListPdf(string heading, string office, IReadOnlyList<DespatchLine> lines, string path)
+    {
+        PrepareFonts();
+        var doc = new Md.Document();
+        doc.Info.Title = "Despatch list";
+        var normal = doc.Styles[Md.StyleNames.Normal]!;
+        normal.Font.Name = FontName;
+        normal.Font.Size = 11;
+
+        var section = doc.AddSection();
+        var setup = section.PageSetup;
+        setup.PageFormat = Md.PageFormat.A4;
+        setup.LeftMargin = setup.RightMargin = Md.Unit.FromCentimeter(2);
+        setup.TopMargin = Md.Unit.FromCentimeter(1.8);
+        setup.BottomMargin = Md.Unit.FromCentimeter(1.6);
+
+        var h1 = section.AddParagraph(heading);
+        h1.Format.Alignment = Md.ParagraphAlignment.Center;
+        h1.Format.Font.Size = 15;
+        h1.Format.Font.Bold = true;
+        h1.Format.Font.Underline = Md.Underline.Single;
+        var h2 = section.AddParagraph(office);
+        h2.Format.Alignment = Md.ParagraphAlignment.Center;
+        h2.Format.Font.Size = 14;
+        h2.Format.Font.Italic = true;
+        h2.Format.SpaceAfter = Md.Unit.FromPoint(14);
+
+        var table = section.AddTable();
+        table.Borders.Width = 0.5;
+        table.TopPadding = table.BottomPadding = Md.Unit.FromPoint(3);
+        table.LeftPadding = table.RightPadding = Md.Unit.FromPoint(4);
+        table.AddColumn(Md.Unit.FromCentimeter(1.6)).Format.Alignment = Md.ParagraphAlignment.Right;
+        table.AddColumn(Md.Unit.FromCentimeter(2.6)).Format.Alignment = Md.ParagraphAlignment.Right;
+        table.AddColumn(Md.Unit.FromCentimeter(12.8));
+
+        var header = table.AddRow();
+        header.HeadingFormat = true;
+        header.Format.Font.Bold = true;
+        header.Cells[0].AddParagraph("Sr.");
+        header.Cells[1].AddParagraph("Desp. No");
+        header.Cells[2].AddParagraph("Particulars");
+        foreach (var l in lines)
+        {
+            var row = table.AddRow();
+            row.Cells[0].AddParagraph(l.Sr.ToString());
+            row.Cells[1].AddParagraph(l.No);
+            row.Cells[2].AddParagraph(l.Particulars);
+        }
+
+        var renderer = new MdRender.PdfDocumentRenderer { Document = doc };
+        renderer.RenderDocument();
+        renderer.PdfDocument.Save(path);
+    }
+
+    public static void DespatchListExcel(string heading, string office, IReadOnlyList<DespatchLine> lines, string path)
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("Despatch list");
+        ws.Style.Font.FontName = "Times New Roman";
+        ws.Style.Font.FontSize = 14;
+
+        ws.Cell(1, 1).Value = heading;
+        var h1 = ws.Range(1, 1, 1, 3).Merge();
+        h1.Style.Font.Bold = true;
+        h1.Style.Font.Underline = XLFontUnderlineValues.Single;
+        h1.Style.Font.FontSize = 16;
+        h1.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        ws.Cell(2, 1).Value = office;
+        var h2 = ws.Range(2, 1, 2, 3).Merge();
+        h2.Style.Font.Italic = true;
+        h2.Style.Font.FontSize = 16;
+        h2.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+        int r = 4;
+        ws.Cell(r, 1).Value = "Sr.";
+        ws.Cell(r, 2).Value = "Desp. No";
+        ws.Cell(r, 3).Value = "Particulars";
+        foreach (var l in lines)
+        {
+            r++;
+            ws.Cell(r, 1).Value = l.Sr;
+            if (NoValue(l.No) is int n) ws.Cell(r, 2).Value = n; else ws.Cell(r, 2).Value = l.No;
+            ws.Cell(r, 3).Value = l.Particulars;
+        }
+        var table = ws.Range(4, 1, Math.Max(4, r), 3);
+        table.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+        table.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        ws.Column(1).Width = 8;
+        ws.Column(2).Width = 12;
+        ws.Column(3).Width = 55;
+        ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
+        ws.PageSetup.FitToPages(1, 0);
+        wb.SaveAs(path);
     }
 }

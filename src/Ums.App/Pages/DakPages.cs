@@ -48,6 +48,7 @@ public class DakPage : BasePage
         var buttons = new HorizontalStackLayout { Spacing = 10 };
         buttons.Add(Ui.Pill("+ Receipt", async (_, _) => await Go(DakForms.Receipt(_unitId, null))));
         buttons.Add(Ui.Pill("+ Despatch", async (_, _) => await Go(DakForms.Despatch(_unitId, null, null))));
+        buttons.Add(Ui.Pill("Despatch list", async (_, _) => await Go(new DespatchListPage(_unitId)), primary: false));
         Add(buttons);
 
         // Register, search and filter.
@@ -374,5 +375,109 @@ public class DakSavedPage : BasePage
             await Navigation.PopAsync();
         }));
         Add(Ui.Secondary("Close", async (_, _) => await Navigation.PopAsync()));
+    }
+}
+
+/// <summary>Despatch list for the courier / dak despatcher: tick the letters of a day, save as Excel or PDF.</summary>
+public class DespatchListPage : BasePage
+{
+    private readonly Guid _unitId;
+    private DateTime _date = DateTime.Today;
+    private bool _courierOnly;
+    private readonly HashSet<Guid> _unticked = new();
+
+    public DespatchListPage(Guid unitId) : base("Despatch list")
+    {
+        _unitId = unitId;
+    }
+
+    protected override string BarTitle => $"{OfficeService.FindUnit(_unitId)?.Name} › DAK › Despatch list";
+
+    protected override void Build()
+    {
+        var unit = OfficeService.FindUnit(_unitId);
+        if (unit == null || !Auth.CanSee(unit))
+        {
+            Add(Ui.H1("Despatch list"));
+            Add(Ui.Small("This unit is not available to you."));
+            return;
+        }
+        Add(Ui.H1("Despatch list"));
+        Add(Ui.Small("Tick the letters to give to the courier / dak despatcher, then save the list as Excel or PDF."));
+
+        var date = new DatePicker { Format = "dd MMM yyyy", TextColor = Ui.Ink, FontSize = 14, BackgroundColor = Colors.Transparent, Date = _date };
+        date.DateSelected += (_, e) =>
+        {
+            object? picked = e.NewDate; // works whether the platform's date is nullable or not
+            if (picked is DateTime d && d.Date != _date) { _date = d.Date; _unticked.Clear(); Redraw(); }
+        };
+        var which = Ui.Picker("Show");
+        which.Items.Add("All modes");
+        which.Items.Add("Courier only");
+        which.SelectedIndex = _courierOnly ? 1 : 0;
+        which.SelectedIndexChanged += (_, _) =>
+        {
+            var courier = which.SelectedIndex == 1;
+            if (courier != _courierOnly) { _courierOnly = courier; Redraw(); }
+        };
+        Add(Ui.TwoCol(Ui.Field("Date sent", date), Ui.Field("Letters", which)));
+
+        var rows = DakService.DespatchesOn(_unitId, _date);
+        if (_courierOnly) rows = rows.Where(d => d.Mode == DakModes.Courier).ToList();
+        if (rows.Count == 0)
+        {
+            Add(Ui.Small($"No letters sent on {_date:d MMM yyyy}{(_courierOnly ? " by courier" : "")}."));
+            return;
+        }
+
+        var count = Ui.Small("");
+        void ShowCount() => count.Text = $"{rows.Count(d => !_unticked.Contains(d.Id))} of {rows.Count} letters ticked";
+        ShowCount();
+        Add(count);
+
+        var list = new VerticalStackLayout { Spacing = 2 };
+        foreach (var d in rows)
+        {
+            var id = d.Id;
+            var box = new CheckBox { Color = Ui.Brand, IsChecked = !_unticked.Contains(id), VerticalOptions = LayoutOptions.Center };
+            box.CheckedChanged += (_, e) =>
+            {
+                if (e.Value) _unticked.Remove(id); else _unticked.Add(id);
+                ShowCount();
+            };
+            var text = new Label
+            {
+                Text = $"{d.DespatchNo} - {d.To}   ({d.Mode} · {d.Subject})",
+                FontSize = 14, TextColor = Ui.Ink, VerticalOptions = LayoutOptions.Center,
+                LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1
+            };
+            var tap = new TapGestureRecognizer();
+            tap.Tapped += (_, _) => box.IsChecked = !box.IsChecked;
+            text.GestureRecognizers.Add(tap);
+            var row = new HorizontalStackLayout { Spacing = 6 };
+            row.Add(box);
+            row.Add(text);
+            list.Add(row);
+        }
+        Add(Ui.Card(list));
+
+        async Task Save(string kind)
+        {
+            var chosen = rows.Where(d => !_unticked.Contains(d.Id)).ToList();
+            if (chosen.Count == 0) { await Info("Please tick at least one letter."); return; }
+            var lines = chosen.Select((d, i) => new ReportExport.DespatchLine(i + 1, d.DespatchNo, d.To)).ToList();
+            try
+            {
+                var path = ReportService.SaveDespatchList(unit, _date, lines, kind);
+                await ReportService.Open(path);
+            }
+            catch (Exception ex) { await Info($"Could not save the list: {ex.Message}"); }
+        }
+
+        var buttons = new HorizontalStackLayout { Spacing = 10 };
+        buttons.Add(Ui.Pill("Save Excel", async (_, _) => await Save("xlsx")));
+        buttons.Add(Ui.Pill("Save PDF", async (_, _) => await Save("pdf"), primary: false));
+        Add(buttons);
+        Add(Ui.Small($"Saved in {ReportService.ReportFolder}"));
     }
 }

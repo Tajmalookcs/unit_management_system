@@ -12,6 +12,12 @@
 - After a new receipt / despatch is saved, a **Saved** screen shows its number in large type (to write on the letter),
   with **New receipt / New despatch** (fresh form, next number) and **Close** (back to the register).
 
+### DAK: despatch list for the courier (approved plan)
+- **Despatch list** button in DAK: choose the date (today by default), optionally Courier only, tick the letters.
+- **Save Excel / Save PDF** to `Documents\UMS Reports`, opened automatically. Heading: unit name, Formation (Settings);
+  office name in italics; table Sr. · Desp. No · Particulars (to whom). Written in the audit log.
+- Reports (step 5, 9 Dec) added to main together with this.
+
 ### Build on the user's PC
 - `build.bat` in the project folder: checks the app is closed, gets the latest `main` from GitHub and builds into
   `UMS-desktop-preview` (no backup copies). Needs the .NET 10 SDK and the `maui-windows` workload (installed once).
