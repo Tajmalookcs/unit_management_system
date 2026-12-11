@@ -170,6 +170,12 @@ public static class DakService
         return db.Receipts.AsNoTracking().FirstOrDefault(r => r.Id == id);
     }
 
+    public static DakDespatch? FindDespatch(Guid id)
+    {
+        using var db = Db.Open();
+        return db.Despatches.AsNoTracking().FirstOrDefault(d => d.Id == id);
+    }
+
     public static class ReceiptFilters
     {
         public const string All = "All receipts";
@@ -207,7 +213,7 @@ public static class DakService
     public record DespatchInput(string DespatchNo, DateTime SentOn, string To, string Subject, string Mode,
         Guid? TaxpayerId, Guid? ReceiptId, bool DisposeReceipt, string Remarks, string ScanPath);
 
-    public static void SaveDespatch(Guid unitId, Guid? id, DespatchInput d)
+    public static Guid SaveDespatch(Guid unitId, Guid? id, DespatchInput d)
     {
         var no = CleanNo(d.DespatchNo, "despatch no.");
         if (d.To.Trim().Length == 0) throw new InvalidOperationException("Please enter who the letter is sent to.");
@@ -248,6 +254,7 @@ public static class DakService
             }
         }
         db.SaveChanges();
+        return row.Id;
     }
 
     public static string? DeleteDespatch(Guid id)

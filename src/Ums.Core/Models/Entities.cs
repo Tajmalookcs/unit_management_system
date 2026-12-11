@@ -181,7 +181,8 @@ public static class DakStatus
 
 public static class DakModes
 {
-    public static readonly string[] All = { "By hand", "Post", "Courier", "Email", "Other" };
+    public const string Courier = "Courier";
+    public static readonly string[] All = { "By hand", "Post", Courier, "Email", "Other" };
 }
 
 /// <summary>A letter received by a unit. Diary no. is a plain number like 332, counting from 1 every 1 January.</summary>

@@ -320,11 +320,21 @@ public class FormPage : BasePage
         _extra = extra;
     }
 
+    /// <summary>Text box that gets the cursor when the form opens (optional).</summary>
+    public string? FocusKey { get; init; }
+
+    /// <summary>True: pressing Enter in any text box saves, like the Save button.</summary>
+    public bool EnterSaves { get; init; }
+
+    /// <summary>Runs after a successful save instead of the "Saved." message and going back (optional).</summary>
+    public Func<FormPage, Task>? AfterSave { get; init; }
+
     /// <param name="trailing">Optional button inside the box on the right (e.g. camera scan for a barcode).</param>
     public void Text(string key, string label, string placeholder = "", Keyboard? keyboard = null, string? value = null, View? trailing = null)
     {
         var e = Ui.Input(placeholder, keyboard);
         if (value != null) e.Text = value;
+        if (EnterSaves) e.Completed += async (_, _) => await Save();
         _inputs[key] = e;
         if (trailing == null)
         {
@@ -494,37 +504,7 @@ public class FormPage : BasePage
         _checks.Clear();
         Add(Ui.H1(Title));
         _fields(this);
-        Add(Ui.Primary(_saveText, async (_, _) =>
-        {
-            string? error;
-            try { error = _onSave(this); }
-            catch (NeedsConfirmation c)
-            {
-                // e.g. "This CNIC is already used by ...": the user decides whether to save anyway.
-                if (!await DisplayAlert(Title, c.Message, "Save anyway", "Cancel")) return;
-                Confirmed = true;
-                try { error = _onSave(this); }
-                catch (Exception ex) { error = ex.Message; }
-                finally { Confirmed = false; }
-            }
-            catch (Exception ex) { error = ex.Message; }
-            if (error != null)
-            {
-                await DisplayAlert(Title, error, "OK");
-                return;
-            }
-            await DisplayAlert(Title, "Saved.", "OK");
-            if (Navigation.NavigationStack.Count > 1)
-            {
-                await Navigation.PopAsync();
-            }
-            else
-            {
-                // Root screen (e.g. Returns): clear the form for the next entry.
-                ClearPage();
-                Build();
-            }
-        }));
+        Add(Ui.Primary(_saveText, async (_, _) => await Save()));
         if (_extra is { } extra)
         {
             Add(Ui.Secondary(extra.Text, async (_, _) =>
@@ -547,6 +527,51 @@ public class FormPage : BasePage
         }
     }
 
+    private bool _saving;
+
+    private async Task Save()
+    {
+        if (_saving) return;
+        _saving = true;
+        try
+        {
+            string? error;
+            try { error = _onSave(this); }
+            catch (NeedsConfirmation c)
+            {
+                // e.g. "This CNIC is already used by ...": the user decides whether to save anyway.
+                if (!await DisplayAlert(Title, c.Message, "Save anyway", "Cancel")) return;
+                Confirmed = true;
+                try { error = _onSave(this); }
+                catch (Exception ex) { error = ex.Message; }
+                finally { Confirmed = false; }
+            }
+            catch (Exception ex) { error = ex.Message; }
+            if (error != null)
+            {
+                await DisplayAlert(Title, error, "OK");
+                return;
+            }
+            if (AfterSave != null)
+            {
+                await AfterSave(this);
+                return;
+            }
+            await DisplayAlert(Title, "Saved.", "OK");
+            if (Navigation.NavigationStack.Count > 1)
+            {
+                await Navigation.PopAsync();
+            }
+            else
+            {
+                // Root screen (e.g. Returns): clear the form for the next entry.
+                ClearPage();
+                Build();
+            }
+        }
+        finally { _saving = false; }
+    }
+
     // Keep typed values when the page re-appears (e.g. after a picker dialog).
     private bool _built;
     protected override void OnAppearing()
@@ -554,6 +579,8 @@ public class FormPage : BasePage
         if (_built) return;
         _built = true;
         base.OnAppearing();
+        if (FocusKey != null && EntryFor(FocusKey) is Entry first)
+            Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(250), () => first.Focus());
     }
 }
 

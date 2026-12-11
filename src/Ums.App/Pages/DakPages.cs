@@ -223,6 +223,7 @@ public static class DakForms
         markItems.AddRange(staff);
         int markSelected = r != null ? Math.Max(0, markItems.IndexOf(r.MarkedTo)) : 0;
         string? markTyped = r != null && markSelected == 0 ? r.MarkedTo : null;
+        Guid savedId = Guid.Empty;
 
         return new FormPage(r == null ? "Add receipt" : $"Receipt {r.DiaryNo}", f =>
         {
@@ -250,12 +251,17 @@ public static class DakForms
             var received = f.GetDate("received");
             if (r == null && received.Year != DateTime.Today.Year && f.Get("no") == DakService.NextReceiptNo(unitId, DateTime.Today))
                 return $"The date is in {received.Year}. Please check the diary no. for that year: {DakService.NextReceiptNo(unitId, received)}.";
-            DakService.SaveReceipt(unitId, r?.Id, new DakService.ReceiptInput(
+            savedId = DakService.SaveReceipt(unitId, r?.Id, new DakService.ReceiptInput(
                 f.Get("no"), received, f.Get("from"), f.Get("letterno"),
                 f.Get("hasdate") == "Yes" ? f.GetDate("letterdate") : null,
                 f.Get("subject"), ChosenTaxpayer(f, tpList), marked, f.Get("status"), f.Get("remarks"), f.GetFile("scan")));
             return null;
-        }, r == null || !canEdit ? null : () => DakService.DeleteReceipt(r.Id));
+        }, r == null || !canEdit ? null : () => DakService.DeleteReceipt(r.Id))
+        {
+            FocusKey = r == null ? "from" : null,
+            EnterSaves = true,
+            AfterSave = r == null ? f => DakSavedPage.Show(f, unitId, true, savedId) : null
+        };
     }
 
     /// <param name="replyTo">When opened from a receipt: the letter this despatch answers.</param>
@@ -273,6 +279,7 @@ public static class DakForms
 
         (string Text, Func<Task> Run)? openScan = null;
         if (d != null && d.ScanFile.Length > 0) openScan = ("Open scanned copy", () => DakService.OpenScan(d.ScanFile));
+        Guid savedId = Guid.Empty;
 
         return new FormPage(d == null ? (replyTo == null ? "Add despatch" : $"Reply to {replyTo.DiaryNo}") : $"Despatch {d.DespatchNo}", f =>
         {
@@ -282,7 +289,7 @@ public static class DakForms
             f.Date("sent", "Date sent", d?.SentOn);
             f.Text("to", "To", "Office or person the letter is sent to", value: d?.To ?? replyTo?.From);
             f.Text("subject", "Subject", "What the letter is about", value: d?.Subject ?? (replyTo != null ? $"Reply: {replyTo.Subject}" : null));
-            f.Choice("mode", "Mode", DakModes.All, d?.Mode ?? DakModes.All[0]);
+            f.Choice("mode", "Mode", DakModes.All, d?.Mode ?? DakModes.Courier);
             f.Choice("taxpayer", "Taxpayer (optional)", tpItems, tpSelected);
             f.Choice("reply", "Reply to receipt (optional)", replyItems, replySelected);
             f.Switch("dispose", "Mark that receipt as Disposed", d == null);
@@ -301,10 +308,71 @@ public static class DakForms
                 return $"The date is in {sent.Year}. Please check the despatch no. for that year: {DakService.NextDespatchNo(unitId, sent)}.";
             var ri = f.Index("reply");
             Guid? receiptId = ri > 0 && ri - 1 < receipts.Count ? receipts[ri - 1].Id : null;
-            DakService.SaveDespatch(unitId, d?.Id, new DakService.DespatchInput(
+            savedId = DakService.SaveDespatch(unitId, d?.Id, new DakService.DespatchInput(
                 f.Get("no"), sent, f.Get("to"), f.Get("subject"), f.Get("mode"),
                 ChosenTaxpayer(f, tpList), receiptId, f.Get("dispose") == "Yes", f.Get("remarks"), f.GetFile("scan")));
             return null;
-        }, d == null || !canEdit ? null : () => DakService.DeleteDespatch(d.Id), openScan);
+        }, d == null || !canEdit ? null : () => DakService.DeleteDespatch(d.Id), openScan)
+        {
+            FocusKey = d == null ? "to" : null,
+            EnterSaves = true,
+            AfterSave = d == null ? f => DakSavedPage.Show(f, unitId, false, savedId) : null
+        };
+    }
+}
+
+/// <summary>Shown after a new receipt or despatch is saved: its number in large type, then New / Close.</summary>
+public class DakSavedPage : BasePage
+{
+    private readonly Guid _unitId;
+    private readonly bool _receipt;
+    private readonly Guid _id;
+
+    public DakSavedPage(Guid unitId, bool receipt, Guid id) : base(receipt ? "Receipt saved" : "Despatch saved")
+    {
+        _unitId = unitId;
+        _receipt = receipt;
+        _id = id;
+    }
+
+    /// <summary>Replaces the form with this page, so Close goes back to where the form was opened from.</summary>
+    public static async Task Show(Page form, Guid unitId, bool receipt, Guid id)
+    {
+        var page = new DakSavedPage(unitId, receipt, id);
+        form.Navigation.InsertPageBefore(page, form);
+        await form.Navigation.PopAsync();
+    }
+
+    protected override void Build()
+    {
+        string number, line, subject;
+        if (_receipt)
+        {
+            var r = DakService.FindReceipt(_id);
+            if (r == null) { Add(Ui.H1(Title)); Add(Ui.Small("This receipt was deleted.")); return; }
+            (number, line, subject) = (r.DiaryNo, DakService.Line(r.DiaryNo, r.ReceivedOn, r.From), r.Subject);
+        }
+        else
+        {
+            var d = DakService.FindDespatch(_id);
+            if (d == null) { Add(Ui.H1(Title)); Add(Ui.Small("This despatch was deleted.")); return; }
+            (number, line, subject) = (d.DespatchNo, DakService.Line(d.DespatchNo, d.SentOn, d.To), d.Subject);
+        }
+
+        Add(Ui.H1(Title));
+        var box = new VerticalStackLayout { Spacing = 6, HorizontalOptions = LayoutOptions.Center };
+        box.Add(new Label { Text = _receipt ? "Diary no." : "Despatch no.", FontSize = 14, TextColor = Ui.Muted, HorizontalOptions = LayoutOptions.Center });
+        box.Add(new Label { Text = number, FontSize = 72, FontFamily = Ui.FontStrong, TextColor = Ui.Ink, HorizontalOptions = LayoutOptions.Center });
+        box.Add(new Label { Text = line, FontSize = 16, FontFamily = Ui.FontStrong, TextColor = Ui.Ink, HorizontalOptions = LayoutOptions.Center, HorizontalTextAlignment = TextAlignment.Center });
+        box.Add(new Label { Text = subject, FontSize = 14, TextColor = Ui.Muted, HorizontalOptions = LayoutOptions.Center, HorizontalTextAlignment = TextAlignment.Center });
+        Add(Ui.Card(box, null, new Thickness(16, 20)));
+
+        Add(Ui.Primary(_receipt ? "New receipt" : "New despatch", async (_, _) =>
+        {
+            Page form = _receipt ? DakForms.Receipt(_unitId, null) : DakForms.Despatch(_unitId, null, null);
+            Navigation.InsertPageBefore(form, this);
+            await Navigation.PopAsync();
+        }));
+        Add(Ui.Secondary("Close", async (_, _) => await Navigation.PopAsync()));
     }
 }

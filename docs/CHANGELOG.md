@@ -7,6 +7,10 @@
   The number box accepts digits only.
 - Old numbers like Unit-05-12 are changed to 12 once when the app starts (left as they are if 12 is already used that year).
 - Receipt and despatch lists show **"332 - 11-Nov-26, M/S Hajvery"** (number - date, from / to); the subject is on the second line.
+- New receipt form opens with the cursor in **From**; new despatch form in **To**, with Mode set to **Courier**.
+- **Enter** in any text box of a receipt / despatch form saves it.
+- After a new receipt / despatch is saved, a **Saved** screen shows its number in large type (to write on the letter),
+  with **New receipt / New despatch** (fresh form, next number) and **Close** (back to the register).
 
 ## 8 Dec 2026
 
