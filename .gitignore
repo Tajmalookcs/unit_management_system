@@ -19,3 +19,4 @@ AppPackages/
 ## Downloaded preview builds
 UMS-desktop-preview/
 *.zip
+UMS-desktop-preview-old-*/

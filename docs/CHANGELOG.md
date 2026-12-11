@@ -12,6 +12,10 @@
 - After a new receipt / despatch is saved, a **Saved** screen shows its number in large type (to write on the letter),
   with **New receipt / New despatch** (fresh form, next number) and **Close** (back to the register).
 
+### Build on the user's PC
+- `build.bat` in the project folder: checks the app is closed, gets the latest `main` from GitHub and builds into
+  `UMS-desktop-preview` (no backup copies). Needs the .NET 10 SDK and the `maui-windows` workload (installed once).
+
 ## 8 Dec 2026
 
 ### Step 3: Tax Liability (approved plan)
