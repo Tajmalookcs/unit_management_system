@@ -1,0 +1,9 @@
+Libraries used for reports (Step 5)
+
+PDFsharp and MigraDoc (PDF) - MIT licence
+  https://github.com/empira/PDFsharp  (c) empira Software GmbH
+
+ClosedXML (Excel .xlsx) - MIT licence
+  https://github.com/ClosedXML/ClosedXML  (c) ClosedXML contributors
+
+Both are free to use, need no internet connection and no licence fee.

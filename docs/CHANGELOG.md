@@ -16,6 +16,16 @@
 - `build.bat` in the project folder: checks the app is closed, gets the latest `main` from GitHub and builds into
   `UMS-desktop-preview` (no backup copies). Needs the .NET 10 SDK and the `maui-windows` workload (installed once).
 
+## 9 Dec 2026
+
+### Step 5: Reports (approved plan)
+- **Reports** for Admin and Officers: in the Admin menu, in an Officer's unit menu, and a Reports button on the unit dashboard.
+- Unit reports: DAK receipt register, pending letters, despatch register; Record files register, files out now;
+  Tax Liability liability register, outstanding by taxpayer, payments received. Admin: office summary of all units.
+- Each report: options (date range / filters) → preview on screen → Save PDF or Save Excel to `Documents\UMS Reports`, opened automatically.
+- PDF: office, unit, title, period, summary, header row on every page, totals, printed by / when, page x of y.
+- New libraries: PDFsharp-MigraDoc 6.2.4 and ClosedXML 0.105.1 (both MIT). Saved reports are written in the audit log.
+
 ## 8 Dec 2026
 
 ### Step 3: Tax Liability (approved plan)

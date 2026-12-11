@@ -38,6 +38,8 @@ public class AppShell : Shell
                     var a = app;
                     own.Add(new(null, AppRoute(unit, a), a, () => AppPage.Make(id, a), Icon: AppIcon(a)));
                 }
+                if (Auth.CanSeeReports)
+                    own.Add(new(null, "reports-" + unit.Id.ToString("N"), "Reports", () => new ReportsPage(id), Icon: Ui.Glyph.Chart));
             }
             return own;
         }
@@ -46,6 +48,7 @@ public class AppShell : Shell
         {
             new("Office", "", "", null),
             new(null, "dashboard", "Dashboard", () => new DashboardPage(), Icon: Ui.Glyph.Home),
+            new(null, "reports", "Reports", () => new ReportsPage(null), Icon: Ui.Glyph.Chart),
             new("Units", "", "", null)
         };
         foreach (var unit in OfficeService.VisibleUnits())
