@@ -66,7 +66,7 @@ Later, when the user says so: several PCs over the **LAN** sharing SQL Server Ex
 - Taxpayer form shows the taxpayer's liabilities and balance, with a Liabilities button. Unit tile shows outstanding balance.
 
 ### DAK
-- **Numbering:** both registers use the unit's name and a running number, e.g. **Unit-05-1, Unit-05-2…**
+- **Numbering:** both registers use a plain running number, e.g. **1, 2 … 332** (was Unit-05-1 until 11 Dec 2026)
   (no R/D prefix). Each register has its own count, which starts again from 1 every **1 January**. A number is unique within its year.
 - **Receipt register:** diary no., date received, from, letter no. and date, subject, taxpayer (optional), marked to
   (unit staff or typed), status **Pending / Disposed**, remarks, scanned copy (PDF or picture, stored by the app, opened with an Open button).

@@ -29,6 +29,8 @@ public static class Db
         db.Database.EnsureCreated();
         // Add any tables/columns that a newer app version needs, keeping existing data.
         SchemaUpgrade.Upgrade(db);
+        // DAK numbers are plain numbers now ("12", not "Unit-05-12").
+        DakService.PlainNumbers(db);
 
         // Units are created by the Admin (Manage Units); nothing is made automatically.
         // Users from the first build kept one unit in User.UnitId: move it to the UserUnits table.

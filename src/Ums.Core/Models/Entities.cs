@@ -184,7 +184,7 @@ public static class DakModes
     public static readonly string[] All = { "By hand", "Post", "Courier", "Email", "Other" };
 }
 
-/// <summary>A letter received by a unit. Diary no. like Unit-05-1, counting from 1 every 1 January.</summary>
+/// <summary>A letter received by a unit. Diary no. is a plain number like 332, counting from 1 every 1 January.</summary>
 public class DakReceipt : BaseEntity
 {
     public Guid UnitId { get; set; }
@@ -206,7 +206,7 @@ public class DakReceipt : BaseEntity
     public string ScanFile { get; set; } = string.Empty;
 }
 
-/// <summary>A letter sent by a unit. Despatch no. like Unit-05-1, counting from 1 every 1 January.</summary>
+/// <summary>A letter sent by a unit. Despatch no. is a plain number like 332, counting from 1 every 1 January.</summary>
 public class DakDespatch : BaseEntity
 {
     public Guid UnitId { get; set; }

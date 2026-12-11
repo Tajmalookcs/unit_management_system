@@ -1,5 +1,13 @@
 # Changelog
 
+## 11 Dec 2026
+
+### DAK: plain numbers and new list lines (approved plan)
+- Diary no. and despatch no. are **plain numbers** (1, 2 … 332), still starting again from 1 every 1 January, own count per unit and register.
+  The number box accepts digits only.
+- Old numbers like Unit-05-12 are changed to 12 once when the app starts (left as they are if 12 is already used that year).
+- Receipt and despatch lists show **"332 - 11-Nov-26, M/S Hajvery"** (number - date, from / to); the subject is on the second line.
+
 ## 8 Dec 2026
 
 ### Step 3: Tax Liability (approved plan)

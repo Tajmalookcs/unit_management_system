@@ -97,10 +97,10 @@ public class DakPage : BasePage
         foreach (var r in rows)
         {
             var id = r.Id;
-            var sub = new List<string> { $"From {r.From}", r.ReceivedOn.ToString("d MMM yyyy") };
+            var sub = new List<string> { r.Subject };
             if (r.MarkedTo.Length > 0) sub.Add($"Marked to {r.MarkedTo}");
             if (r.ScanFile.Length > 0) sub.Add("Scan attached");
-            Add(Ui.Row(new RowData($"{r.DiaryNo} · {r.Subject}", string.Join(" · ", sub), "", r.Status, r.Status == DakStatus.Pending),
+            Add(Ui.Row(new RowData(DakService.Line(r.DiaryNo, r.ReceivedOn, r.From), string.Join(" · ", sub), "", r.Status, r.Status == DakStatus.Pending),
                 () => Go(new ReceiptPage(id))));
         }
     }
@@ -114,10 +114,10 @@ public class DakPage : BasePage
         foreach (var d in rows)
         {
             var row = d;
-            var sub = new List<string> { $"To {d.To}", d.SentOn.ToString("d MMM yyyy") };
+            var sub = new List<string> { d.Subject };
             if (d.ReceiptId is Guid rid && receiptNos.TryGetValue(rid, out var dn)) sub.Add($"Reply to {dn}");
             if (d.ScanFile.Length > 0) sub.Add("Scan attached");
-            Add(Ui.Row(new RowData($"{d.DespatchNo} · {d.Subject}", string.Join(" · ", sub), "", d.Mode),
+            Add(Ui.Row(new RowData(DakService.Line(d.DespatchNo, d.SentOn, d.To), string.Join(" · ", sub), "", d.Mode),
                 () => Go(DakForms.Despatch(_unitId, row, null))));
         }
     }
@@ -186,7 +186,7 @@ public class ReceiptPage : BasePage
         foreach (var d in replies)
         {
             var row = d;
-            Add(Ui.Row(new RowData($"{d.DespatchNo} · {d.Subject}", $"To {d.To} · {d.SentOn:d MMM yyyy}", "", d.Mode),
+            Add(Ui.Row(new RowData(DakService.Line(d.DespatchNo, d.SentOn, d.To), d.Subject, "", d.Mode),
                 () => Go(DakForms.Despatch(r.UnitId, row, null))));
         }
     }
@@ -227,7 +227,7 @@ public static class DakForms
         return new FormPage(r == null ? "Add receipt" : $"Receipt {r.DiaryNo}", f =>
         {
             if (!canEdit) f.Note("A Clerk can change only the entries they made. You can view this receipt.");
-            f.Text("no", "Diary no.", "e.g. Unit-05-1", value: r?.DiaryNo ?? DakService.NextReceiptNo(unitId, DateTime.Today));
+            f.Text("no", "Diary no.", "Number only, e.g. 332", value: r?.DiaryNo ?? DakService.NextReceiptNo(unitId, DateTime.Today));
             if (r == null) f.Note("Filled in with the next number for this year. Numbers start again from 1 every 1 January.");
             f.Date("received", "Date received", r?.ReceivedOn);
             f.Text("from", "From", "Office or person the letter came from", value: r?.From);
@@ -277,7 +277,7 @@ public static class DakForms
         return new FormPage(d == null ? (replyTo == null ? "Add despatch" : $"Reply to {replyTo.DiaryNo}") : $"Despatch {d.DespatchNo}", f =>
         {
             if (!canEdit) f.Note("A Clerk can change only the entries they made. You can view this despatch.");
-            f.Text("no", "Despatch no.", "e.g. Unit-05-1", value: d?.DespatchNo ?? DakService.NextDespatchNo(unitId, DateTime.Today));
+            f.Text("no", "Despatch no.", "Number only, e.g. 332", value: d?.DespatchNo ?? DakService.NextDespatchNo(unitId, DateTime.Today));
             if (d == null) f.Note("Filled in with the next number for this year. Numbers start again from 1 every 1 January.");
             f.Date("sent", "Date sent", d?.SentOn);
             f.Text("to", "To", "Office or person the letter is sent to", value: d?.To ?? replyTo?.From);

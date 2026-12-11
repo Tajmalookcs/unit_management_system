@@ -8,11 +8,7 @@ public static class DakService
 {
     // ---------------------------------------------------------------- numbering
 
-    /// <summary>Number prefix from the unit's name: "Unit-05" (spaces become dashes).</summary>
-    public static string Prefix(Unit unit) =>
-        string.Join("-", unit.Name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries));
-
-    /// <summary>The running number at the end of "Unit-05-12" (0 if there is none).</summary>
+    /// <summary>The running number of a diary / despatch no.: "332" gives 332. Old numbers like "Unit-05-12" give 12 (0 if there is none).</summary>
     private static int SeqOf(string number)
     {
         var dash = number.LastIndexOf('-');
@@ -20,22 +16,55 @@ public static class DakService
         return int.TryParse(tail.Trim(), out var n) ? n : 0;
     }
 
-    /// <summary>Next diary no. for the unit in the year of <paramref name="on"/> (counting from 1 every 1 January).</summary>
+    /// <summary>Checks a number typed by the user: digits only, e.g. 332. Returns it without spaces or leading zeros.</summary>
+    private static string CleanNo(string number, string what)
+    {
+        var no = number.Trim();
+        if (no.Length == 0) throw new InvalidOperationException($"Please enter the {what}.");
+        if (!no.All(char.IsAsciiDigit) || !int.TryParse(no, out var n) || n <= 0)
+            throw new InvalidOperationException($"The {what} must be a number only, e.g. 332.");
+        return n.ToString();
+    }
+
+    /// <summary>Next diary no. for the unit in the year of <paramref name="on"/> (counting from 1 every 1 January), e.g. "332".</summary>
     public static string NextReceiptNo(Guid unitId, DateTime on)
     {
         using var db = Db.Open();
-        var unit = db.Units.AsNoTracking().First(u => u.Id == unitId);
         var max = db.Receipts.Where(r => r.UnitId == unitId && r.Year == on.Year).Max(r => (int?)r.Seq) ?? 0;
-        return $"{Prefix(unit)}-{max + 1}";
+        return (max + 1).ToString();
     }
 
     public static string NextDespatchNo(Guid unitId, DateTime on)
     {
         using var db = Db.Open();
-        var unit = db.Units.AsNoTracking().First(u => u.Id == unitId);
         var max = db.Despatches.Where(d => d.UnitId == unitId && d.Year == on.Year).Max(d => (int?)d.Seq) ?? 0;
-        return $"{Prefix(unit)}-{max + 1}";
+        return (max + 1).ToString();
     }
+
+    /// <summary>
+    /// Once at start-up: turns old numbers like "Unit-05-12" into plain "12", using the stored running number.
+    /// A number is left as it is if the plain one is already used in the same unit and year.
+    /// </summary>
+    public static void PlainNumbers(Ums.Data.UmsDbContext db)
+    {
+        var receipts = db.Receipts.IgnoreQueryFilters().ToList();
+        foreach (var r in receipts.Where(r => r.Seq > 0 && r.DiaryNo != r.Seq.ToString()))
+        {
+            var plain = r.Seq.ToString();
+            if (!receipts.Any(x => x.Id != r.Id && x.UnitId == r.UnitId && x.Year == r.Year && x.DiaryNo == plain)) r.DiaryNo = plain;
+        }
+        var despatches = db.Despatches.IgnoreQueryFilters().ToList();
+        foreach (var d in despatches.Where(d => d.Seq > 0 && d.DespatchNo != d.Seq.ToString()))
+        {
+            var plain = d.Seq.ToString();
+            if (!despatches.Any(x => x.Id != d.Id && x.UnitId == d.UnitId && x.Year == d.Year && x.DespatchNo == plain)) d.DespatchNo = plain;
+        }
+        db.SaveChanges();
+    }
+
+    /// <summary>A register line: "332 - 11-Nov-26, M/S Hajvery".</summary>
+    public static string Line(string number, DateTime on, string party) =>
+        $"{number} - {on.ToString("dd-MMM-yy", System.Globalization.CultureInfo.InvariantCulture)}, {party}";
 
     // ---------------------------------------------------------------- checks
 
@@ -90,8 +119,7 @@ public static class DakService
 
     public static Guid SaveReceipt(Guid unitId, Guid? id, ReceiptInput r)
     {
-        var no = r.DiaryNo.Trim();
-        if (no.Length == 0) throw new InvalidOperationException("Please enter the diary no.");
+        var no = CleanNo(r.DiaryNo, "diary no.");
         if (r.From.Trim().Length == 0) throw new InvalidOperationException("Please enter who the letter is from.");
         if (r.Subject.Trim().Length == 0) throw new InvalidOperationException("Please enter the subject.");
         using var db = Db.Open();
@@ -181,8 +209,7 @@ public static class DakService
 
     public static void SaveDespatch(Guid unitId, Guid? id, DespatchInput d)
     {
-        var no = d.DespatchNo.Trim();
-        if (no.Length == 0) throw new InvalidOperationException("Please enter the despatch no.");
+        var no = CleanNo(d.DespatchNo, "despatch no.");
         if (d.To.Trim().Length == 0) throw new InvalidOperationException("Please enter who the letter is sent to.");
         if (d.Subject.Trim().Length == 0) throw new InvalidOperationException("Please enter the subject.");
         using var db = Db.Open();
