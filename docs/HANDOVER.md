@@ -28,12 +28,12 @@ src/Ums.Data/SchemaUpgrade.cs     adds new tables/columns on start
 src/Ums.App/
   App.cs, AppShell.cs (side menu: Dashboard, one item per unit, System), MauiProgram.cs
   Data/   Db, AppSettings, Auth (users/login, CanEdit), OfficeService (units, dashboard, audit, backup),
-          RecordService (taxpayers, files, file movement), DakService (receipts, despatches, numbering, scans),
+          RecordService (taxpayers, businesses/STRNs, files, file movement), TaxpayerImport + TaxpayerImportCore (Excel template / check / import), DakService (receipts, despatches, numbering, scans),
           TaxService (liabilities, payments, balance),
           ReportService (report list + builders, save), ReportExport (PDF via MigraDoc, Excel via ClosedXML), Log
   Pages/  Common (BasePage, FormPage, ListPage, HubPage), LoginPage (+ first-run setup),
           UnitPages (Dashboard, UnitPage = unit dashboard with app tiles, AppPage, UnitsPage), ChooseUnitPage, UsersPage,
-          RecordPages (TaxpayersPage, RecordPage, FilePage, forms), DakPages (DakPage, ReceiptPage, forms),
+          RecordPages (TaxpayersPage, TaxpayerPage, RecordPage, FilePage, forms), TaxpayerImportPage (import preview), DakPages (DakPage, ReceiptPage, forms),
           TaxPages (TaxLiabilityPage, LiabilityPage, forms),
           ReportPages (ReportsPage, ReportPage with preview / Save PDF / Save Excel), SystemPages (Settings, Audit Log, Backup)
   Login flow: LoginPage.StartPage() — Admin → office shell; 1 unit → unit shell; several/none → ChooseUnitPage

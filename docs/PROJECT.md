@@ -44,9 +44,16 @@ Later, when the user says so: several PCs over the **LAN** sharing SQL Server Ex
 
 ## 5. Taxpayers (shared by Record and Tax Liability)
 - **Each unit has its own taxpayer list**; Record and Tax Liability use the **same** list (typed once).
-- Fields: **CNIC, NTN, STRN** (at least one required before saving), **Name**, **Business Name**, **Address**,
-  **Taxpayer Status** (free text).
-- A warning when the same CNIC, NTN or STRN is entered twice in the unit.
+- **Taxpayer = one NTN** (one CNIC gives one NTN): **CNIC, NTN** (at least one required), **Name**, **Category** (Ind / AOP / Company),
+  **Cell no**, **Address**, **Taxpayer Status** (free text). A warning when the same CNIC or NTN is entered twice in the unit.
+- **Business = one STRN** (Sales Tax Registration Number, 13 digits): a taxpayer can have **several businesses**, each with
+  **STRN, Business name, Address, Principal activity, Registered on**. An STRN can be used only once in the unit.
+  A taxpayer may have no business (units that deal with income tax).
+- **Import from Excel** (Taxpayers screen): **Download template** (fixed headers, text columns, Instructions sheet), then
+  **Import from Excel**. Headers are checked by name (missing / unknown / repeated column = nothing read). A preview shows
+  duplicate STRNs in the file, rows with problems, STRNs already in the unit (update or skip), NTNs with several STRNs,
+  and different names / CNICs, before anything is saved. Rows with the same NTN become one taxpayer with several businesses.
+- Record files link to the **taxpayer (NTN)**; a liability links to the taxpayer and, optionally, to one **business (STRN)**.
 
 ## 6. Apps
 ### Record (files)

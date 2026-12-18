@@ -18,6 +18,7 @@ public class UmsDbContext : DbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<UserUnit> UserUnits => Set<UserUnit>();
     public DbSet<Taxpayer> Taxpayers => Set<Taxpayer>();
+    public DbSet<Business> Businesses => Set<Business>();
     public DbSet<OfficeFile> Files => Set<OfficeFile>();
     public DbSet<FileMovement> FileMovements => Set<FileMovement>();
     public DbSet<DakReceipt> Receipts => Set<DakReceipt>();
@@ -56,6 +57,10 @@ public class UmsDbContext : DbContext
         b.Entity<FileMovement>().HasQueryFilter(e => !e.IsDeleted);
         b.Entity<Taxpayer>().Ignore(t => t.Numbers);
         b.Entity<Taxpayer>().HasIndex(t => t.UnitId);
+        b.Entity<Business>().HasQueryFilter(e => !e.IsDeleted);
+        b.Entity<Business>().Ignore(x => x.Label);
+        b.Entity<Business>().HasIndex(x => x.UnitId);
+        b.Entity<Business>().HasIndex(x => x.TaxpayerId);
         b.Entity<OfficeFile>().HasIndex(f => f.UnitId);
         b.Entity<OfficeFile>().HasIndex(f => f.TaxpayerId);
         b.Entity<FileMovement>().HasIndex(m => m.FileId);
@@ -145,6 +150,7 @@ public class UmsDbContext : DbContext
         Unit u => $"{u.Name} ({u.Code})",
         User u => $"{u.DisplayName} (@{u.Username}, {u.Role})",
         Taxpayer t => $"{t.Name} ({t.Numbers})",
+        Business x => $"{x.Label}",
         OfficeFile f => $"File {f.FileNo} ({f.FileType})",
         DakReceipt r => $"Receipt {r.DiaryNo}: {r.Subject} ({r.Status})",
         DakDespatch d => $"Despatch {d.DespatchNo}: {d.Subject}",

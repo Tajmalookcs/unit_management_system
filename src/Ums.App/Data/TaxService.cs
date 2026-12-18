@@ -125,7 +125,7 @@ public static class TaxService
 
     // ---------------------------------------------------------------- liabilities
 
-    public record LiabilityInput(Guid TaxpayerId, string TaxYear, string TaxType, string OrderNo, DateTime? OrderDate,
+    public record LiabilityInput(Guid TaxpayerId, Guid? BusinessId, string TaxYear, string TaxType, string OrderNo, DateTime? OrderDate,
         string Section, string Amount, string Stage, string Remarks);
 
     public static Guid SaveLiability(Guid unitId, Guid? id, LiabilityInput x)
@@ -137,6 +137,8 @@ public static class TaxService
         using var db = Db.Open();
         if (!db.Taxpayers.Any(t => t.Id == x.TaxpayerId && t.UnitId == unitId))
             throw new InvalidOperationException("Please choose the taxpayer.");
+        if (x.BusinessId is Guid bid && !db.Businesses.Any(b => b.Id == bid && b.TaxpayerId == x.TaxpayerId))
+            throw new InvalidOperationException("The business (STRN) chosen belongs to another taxpayer. Choose one of this taxpayer's businesses, or \"Taxpayer as a whole\".");
         Liability? row = id is Guid existing ? db.Liabilities.Find(existing) ?? throw new InvalidOperationException("Liability not found.") : null;
         Guard(unitId, row);
         if (row == null)
@@ -145,6 +147,7 @@ public static class TaxService
             db.Liabilities.Add(row);
         }
         row.TaxpayerId = x.TaxpayerId;
+        row.BusinessId = x.BusinessId;
         row.TaxYear = year;
         row.TaxType = x.TaxType.Trim().Length > 0 ? x.TaxType.Trim() : TaxTypes.All[0];
         row.OrderNo = x.OrderNo.Trim();

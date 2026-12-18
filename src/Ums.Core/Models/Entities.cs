@@ -112,17 +112,37 @@ public class UserUnit
 
 // ---------------------------------------------------------------- Taxpayers (shared by Record and Tax Liability)
 
-/// <summary>A taxpayer of one unit. At least one of CNIC, NTN or STRN is required.</summary>
+public static class TaxpayerCategories
+{
+    public const string Individual = "Ind";
+    public const string Aop = "AOP";
+    public const string Company = "Company";
+    public static readonly string[] All = { Individual, Aop, Company };
+}
+
+/// <summary>
+/// A taxpayer of one unit: one person or AOP / company with one NTN (one CNIC gives one NTN).
+/// A taxpayer can have several businesses, each with its own STRN (see <see cref="Business"/>).
+/// At least one of CNIC or NTN is required.
+/// </summary>
 public class Taxpayer : BaseEntity
 {
     public Guid UnitId { get; set; }
     /// <summary>13 digits, stored without dashes.</summary>
     public string Cnic { get; set; } = string.Empty;
     public string Ntn { get; set; } = string.Empty;
-    /// <summary>13 digits.</summary>
+    /// <summary>
+    /// STRNs of the taxpayer's businesses, joined with ", " (kept up to date by RecordService, for lists and search).
+    /// Before businesses existed this held the taxpayer's single STRN; it is moved to a Business once on start.
+    /// </summary>
     public string Strn { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
+    /// <summary>Names of the taxpayer's businesses, joined with ", " (kept up to date like <see cref="Strn"/>).</summary>
     public string BusinessName { get; set; } = string.Empty;
+    /// <summary>Ind, AOP or Company (see <see cref="TaxpayerCategories"/>); empty if not known.</summary>
+    public string Category { get; set; } = string.Empty;
+    public string CellNo { get; set; } = string.Empty;
+    /// <summary>The taxpayer's own address (each business has its own address too).</summary>
     public string Address { get; set; } = string.Empty;
     /// <summary>Free text, e.g. Active, Inactive, Non-filer.</summary>
     public string Status { get; set; } = string.Empty;
@@ -134,6 +154,31 @@ public class Taxpayer : BaseEntity
         Ntn.Length > 0 ? "NTN " + Ntn : "",
         Strn.Length > 0 ? "STRN " + Strn : ""
     }.Where(x => x.Length > 0));
+
+    /// <summary>Sets <see cref="Strn"/> and <see cref="BusinessName"/> from the taxpayer's businesses (as they will be after the save).</summary>
+    public void SetSummary(IEnumerable<Business> businesses)
+    {
+        var list = businesses.OrderBy(x => x.BusinessName).ThenBy(x => x.Strn).ToList();
+        Strn = string.Join(", ", list.Select(x => x.Strn).Where(x => x.Length > 0));
+        BusinessName = string.Join(", ", list.Select(x => x.BusinessName).Where(x => x.Length > 0).Distinct());
+    }
+}
+
+/// <summary>A business of a taxpayer. Each business has exactly one STRN (13 digits), unique in the unit.</summary>
+public class Business : BaseEntity
+{
+    public Guid UnitId { get; set; }
+    public Guid TaxpayerId { get; set; }
+    public string Strn { get; set; } = string.Empty;
+    public string BusinessName { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
+    /// <summary>e.g. "Manufacturing/Manufacture of other textiles/...".</summary>
+    public string PrincipalActivity { get; set; } = string.Empty;
+    /// <summary>Date of sales tax registration (if known).</summary>
+    public DateTime? RegisteredOn { get; set; }
+
+    /// <summary>"Business name · STRN ...", for lists and pickers.</summary>
+    public string Label => BusinessName.Length > 0 ? $"{BusinessName} · STRN {Strn}" : $"STRN {Strn}";
 }
 
 // ---------------------------------------------------------------- Record (files)
@@ -243,6 +288,8 @@ public class Liability : BaseEntity
 {
     public Guid UnitId { get; set; }
     public Guid TaxpayerId { get; set; }
+    /// <summary>The taxpayer's business (STRN) the demand is for, e.g. sales tax; empty when it is for the taxpayer as a whole (income tax).</summary>
+    public Guid? BusinessId { get; set; }
     public int TaxYear { get; set; }
     public string TaxType { get; set; } = "Income Tax";
     public string OrderNo { get; set; } = string.Empty;

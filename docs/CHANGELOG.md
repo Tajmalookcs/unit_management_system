@@ -1,5 +1,18 @@
 # Changelog
 
+## 18 Dec 2026
+
+### Taxpayers: businesses (STRN) and import from Excel (approved plan)
+- A **taxpayer** is one NTN (CNIC, NTN, name, **category**, **cell no**, address, status). A taxpayer can have **several
+  businesses**, each with exactly **one STRN** (business name, address, principal activity, registered on).
+- New **Taxpayer** screen: details, its businesses with **+ Add business**, Edit taxpayer, Liabilities.
+- Old taxpayers are moved over once on start: their STRN / business name / address become one business.
+- **Liability** form: optional **Business (STRN)**, or "Taxpayer as a whole" (income tax). Files stay linked to the taxpayer.
+- **Download template** saves `Documents\UMS Templates\Taxpayers import template.xlsx` (same columns as the FBR list:
+  Registration No, NTN, STRN, Category, Registered On, Name, Business Name, Cell No, Principal Activity, Address, Zone, Unit).
+- **Import from Excel**: headers checked; preview of duplicates and problems; choose update or skip for STRNs already
+  in the unit; saved in one go and written in the audit log. A row without an STRN adds only the taxpayer.
+
 ## 11 Dec 2026
 
 ### DAK: plain numbers and new list lines (approved plan)
