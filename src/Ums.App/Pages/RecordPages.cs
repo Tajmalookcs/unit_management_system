@@ -4,7 +4,7 @@ using Ums.Core.Models;
 
 namespace Ums.App.Pages;
 
-/// <summary>Taxpayers of one unit (shared by Record and Tax Liability): add, edit, search.</summary>
+/// <summary>Taxpayers of one unit (shared by Record and Tax Liability): add, edit, search, import from Excel.</summary>
 public class TaxpayersPage : BasePage
 {
     private readonly Guid _unitId;
@@ -27,8 +27,12 @@ public class TaxpayersPage : BasePage
             return;
         }
         Add(Ui.H1($"Taxpayers · {unit.Name}"));
-        Add(Ui.Small("One list for this unit, used by Record and Tax Liability. At least one of CNIC, NTN or STRN is needed."));
-        Add(Ui.Pill("+ Add taxpayer", async (_, _) => await Go(TaxpayerForms.Form(_unitId, null))));
+        Add(Ui.Small("One list for this unit, used by Record and Tax Liability. A taxpayer has one NTN and can have several businesses, each with its own STRN."));
+        var buttons = new HorizontalStackLayout { Spacing = 10 };
+        buttons.Add(Ui.Pill("+ Add taxpayer", async (_, _) => await Go(TaxpayerForms.Form(_unitId, null))));
+        buttons.Add(Ui.Pill("Import from Excel", async (_, _) => await Import(), primary: false));
+        buttons.Add(Ui.Pill("Download template", async (_, _) => await Template(), primary: false));
+        Add(buttons);
 
         var search = Ui.Input("Search by name, business, CNIC, NTN or STRN");
         search.Text = _search;
@@ -39,29 +43,133 @@ public class TaxpayersPage : BasePage
         Add(Ui.Small(_search.Length > 0 ? $"{list.Count} found" : $"{list.Count} taxpayers"));
         foreach (var t in list)
         {
-            var tp = t;
+            var id = t.Id;
             var sub = string.Join(" · ", new[] { t.BusinessName, t.Numbers }.Where(x => x.Length > 0));
-            Add(Ui.Row(new RowData(t.Name, sub, "", t.Status.Length > 0 ? t.Status : null), () => Go(TaxpayerForms.Form(_unitId, tp))));
+            Add(Ui.Row(new RowData(t.Name, sub, "", t.Status.Length > 0 ? t.Status : null), () => Go(new TaxpayerPage(_unitId, id))));
+        }
+    }
+
+    private async Task Template()
+    {
+        try
+        {
+            var path = TaxpayerImport.SaveTemplate();
+            await DisplayAlert("Download template", $"The template is saved in {path}. It will open now: fill the Taxpayers sheet, save it, then use Import from Excel.", "OK");
+            await ReportService.Open(path);
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlert("Download template", $"Could not save the template: {ex.Message}", "OK");
+        }
+    }
+
+    private async Task Import()
+    {
+        try
+        {
+            var types = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
+            {
+                { DevicePlatform.WinUI, new[] { ".xlsx" } }
+            });
+            var picked = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Choose the filled taxpayers sheet", FileTypes = types });
+            if (picked == null) return;
+            var plan = TaxpayerImport.Check(_unitId, picked.FullPath);
+            await Go(new TaxpayerImportPage(_unitId, plan));
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlert("Import from Excel", ex.Message, "OK");
         }
     }
 }
 
-/// <summary>Add / edit taxpayer form (used from Taxpayers and from a Taxpayer file).</summary>
+/// <summary>One taxpayer: details, businesses (STRNs), and links to liabilities.</summary>
+public class TaxpayerPage : BasePage
+{
+    private readonly Guid _unitId;
+    private readonly Guid _id;
+
+    public TaxpayerPage(Guid unitId, Guid id) : base("Taxpayer")
+    {
+        _unitId = unitId;
+        _id = id;
+    }
+
+    protected override string BarTitle => $"{OfficeService.FindUnit(_unitId)?.Name} › Taxpayer";
+
+    protected override void Build()
+    {
+        var t = RecordService.FindTaxpayer(_id);
+        var unit = OfficeService.FindUnit(_unitId);
+        if (t == null || unit == null || !Auth.CanSee(unit))
+        {
+            Add(Ui.H1("Taxpayer"));
+            Add(Ui.Small(t == null ? "This taxpayer was deleted." : "This taxpayer is not available to you."));
+            return;
+        }
+
+        Add(Ui.H1(t.Name));
+        var details = new VerticalStackLayout { Spacing = 4 };
+        var ids = string.Join(" · ", new[]
+        {
+            t.Category, t.Cnic.Length > 0 ? "CNIC " + t.Cnic : "", t.Ntn.Length > 0 ? "NTN " + t.Ntn : ""
+        }.Where(x => x.Length > 0));
+        if (ids.Length > 0) details.Add(Ui.Body(ids));
+        if (t.CellNo.Length > 0) details.Add(Ui.Small($"Cell no: {t.CellNo}"));
+        if (t.Address.Length > 0) details.Add(Ui.Small(t.Address));
+        if (t.Status.Length > 0) details.Add(Ui.Small($"Taxpayer status: {t.Status}"));
+        details.Add(Ui.Small($"Added by {t.CreatedBy} on {t.CreatedAt.ToLocalTime():d MMM yyyy}"));
+        Add(Ui.Card(details));
+
+        var buttons = new HorizontalStackLayout { Spacing = 10 };
+        buttons.Add(Ui.Pill("+ Add business", async (_, _) => await Go(TaxpayerForms.BusinessForm(_id, null))));
+        buttons.Add(Ui.Pill(Auth.CanEdit(t) ? "Edit taxpayer" : "View details", async (_, _) => await Go(TaxpayerForms.Form(_unitId, t)), primary: false));
+        if (UnitApps.Of(unit).Contains(UnitApps.TaxLiability))
+        {
+            var count = TaxService.Rows(_unitId, new TaxService.Query(TaxpayerId: _id)).Count;
+            buttons.Add(Ui.Pill($"Liabilities ({count})", async (_, _) => await Go(new TaxLiabilityPage(_unitId, _id)), primary: false));
+        }
+        Add(buttons);
+
+        var businesses = RecordService.BusinessesOf(_id);
+        Add(Ui.H2($"Businesses ({businesses.Count})"));
+        if (businesses.Count == 0) Add(Ui.Small("No business (STRN) yet."));
+        foreach (var b in businesses)
+        {
+            var biz = b;
+            var sub = string.Join(" · ", new[]
+            {
+                "STRN " + b.Strn, b.PrincipalActivity, b.RegisteredOn is DateTime d ? $"registered {d:d MMM yyyy}" : "", b.Address
+            }.Where(x => x.Length > 0));
+            Add(Ui.Row(new RowData(b.BusinessName.Length > 0 ? b.BusinessName : "STRN " + b.Strn, sub, ""), () => Go(TaxpayerForms.BusinessForm(_id, biz))));
+        }
+    }
+}
+
+/// <summary>Add / edit forms for a taxpayer and for a business (used from Taxpayers and from a Taxpayer file).</summary>
 public static class TaxpayerForms
 {
+    private const string NoCategory = "—";
+
     public static void Fields(FormPage f, Taxpayer? t, string prefix = "")
     {
         f.Text(prefix + "cnic", "CNIC", "13 digits, e.g. 17301-1234567-1", Keyboard.Numeric, t?.Cnic);
         f.Text(prefix + "ntn", "NTN", "7 to 9 characters", value: t?.Ntn);
-        f.Text(prefix + "strn", "STRN", "13 digits", Keyboard.Numeric, t?.Strn);
         f.Text(prefix + "name", "Name", "Taxpayer's name", value: t?.Name);
-        f.Text(prefix + "business", "Business name", "Optional", value: t?.BusinessName);
+        var categories = new List<string> { NoCategory };
+        categories.AddRange(TaxpayerCategories.All);
+        if (t != null && t.Category.Length > 0 && !categories.Contains(t.Category)) categories.Add(t.Category);
+        f.Choice(prefix + "category", "Category", categories, t != null && t.Category.Length > 0 ? t.Category : NoCategory);
+        f.Text(prefix + "cell", "Cell no", "Optional", Keyboard.Telephone, t?.CellNo);
         f.Text(prefix + "address", "Address", "Optional", value: t?.Address);
     }
 
-    public static RecordService.TaxpayerInput Read(FormPage f, string status, string prefix = "") => new(
-        f.Get(prefix + "cnic"), f.Get(prefix + "ntn"), f.Get(prefix + "strn"), f.Get(prefix + "name"),
-        f.Get(prefix + "business"), f.Get(prefix + "address"), status);
+    public static RecordService.TaxpayerInput Read(FormPage f, string status, string prefix = "")
+    {
+        var category = f.Get(prefix + "category");
+        return new(f.Get(prefix + "cnic"), f.Get(prefix + "ntn"), f.Get(prefix + "name"),
+            category == NoCategory ? "" : category, f.Get(prefix + "cell"), f.Get(prefix + "address"), status);
+    }
 
     public static Page Form(Guid unitId, Taxpayer? t)
     {
@@ -71,23 +179,45 @@ public static class TaxpayerForms
         var unit = OfficeService.FindUnit(unitId);
         bool hasTax = t != null && unit != null && UnitApps.Of(unit).Contains(UnitApps.TaxLiability);
         var totals = hasTax ? TaxService.TotalsOf(TaxService.Rows(unitId, new TaxService.Query(TaxpayerId: t!.Id))) : null;
-        (string Text, Func<Task> Run)? liabilities = null;
-        if (hasTax)
-            liabilities = ($"Liabilities ({totals!.Count})", () => Shell.Current.Navigation.PushAsync(new TaxLiabilityPage(unitId, t!.Id)));
 
         return new FormPage(t == null ? "Add taxpayer" : t.Name, f =>
         {
             if (!canEdit) f.Note("A Clerk can change only the entries they made. You can view this taxpayer.");
             Fields(f, t);
             f.Text("status", "Taxpayer status", "e.g. Active, Inactive, Non-filer", value: t?.Status);
+            if (t == null) f.Note("After saving, open the taxpayer to add its businesses (STRNs).");
             if (t != null && totals != null && totals.Count > 0)
                 f.Note($"Tax Liability: {totals.Count} liabilities, {totals.Outstanding} outstanding, balance {TaxService.Money(totals.Balance)}.");
             if (t != null) f.Note($"Added by {t.CreatedBy} on {t.CreatedAt.ToLocalTime():d MMM yyyy}.");
         }, t == null ? "Save taxpayer" : "Save changes", f =>
         {
+            if (!canEdit) return "A Clerk can change only the entries they made.";
             RecordService.SaveTaxpayer(unitId, t?.Id, Read(f, f.Get("status")), f.Confirmed);
             return null;
-        }, t == null || !canEdit ? null : () => RecordService.DeleteTaxpayer(t.Id), liabilities);
+        }, t == null || !canEdit ? null : () => RecordService.DeleteTaxpayer(t.Id));
+    }
+
+    public static Page BusinessForm(Guid taxpayerId, Business? b)
+    {
+        bool canEdit = b == null || Auth.CanEdit(b);
+        return new FormPage(b == null ? "Add business" : b.Label, f =>
+        {
+            if (!canEdit) f.Note("A Clerk can change only the entries they made. You can view this business.");
+            f.Text("strn", "STRN", "13 digits", Keyboard.Numeric, b?.Strn);
+            f.Text("name", "Business name", "e.g. M/S Rehman Enterprises", value: b?.BusinessName);
+            f.Text("address", "Business address", "Optional", value: b?.Address);
+            f.Text("activity", "Principal activity", "Optional, e.g. Manufacturing/...", value: b?.PrincipalActivity);
+            f.Switch("hasdate", "Registration date known", b == null || b.RegisteredOn != null);
+            f.Date("regon", "Registered on", b?.RegisteredOn);
+            if (b != null) f.Note($"Added by {b.CreatedBy} on {b.CreatedAt.ToLocalTime():d MMM yyyy}.");
+        }, b == null ? "Save business" : "Save changes", f =>
+        {
+            if (!canEdit) return "A Clerk can change only the entries they made.";
+            RecordService.SaveBusiness(taxpayerId, b?.Id, new RecordService.BusinessInput(
+                f.Get("strn"), f.Get("name"), f.Get("address"), f.Get("activity"),
+                f.Get("hasdate") == "Yes" ? f.GetDate("regon") : null));
+            return null;
+        }, b == null || !canEdit ? null : () => RecordService.DeleteBusiness(b.Id));
     }
 }
 
@@ -284,7 +414,7 @@ public class FilePage : BasePage
         buttons.Add(Ui.Pill(Auth.CanEdit(f) ? "Edit file" : "View details", async (_, _) =>
             await Go(f.FileType == FileTypes.Taxpayer ? FileForms.TaxpayerFile(f.UnitId, f) : FileForms.MiscFile(f.UnitId, f)), primary: false));
         if (row.Taxpayer is Taxpayer tp)
-            buttons.Add(Ui.Pill("Taxpayer", async (_, _) => await Go(TaxpayerForms.Form(f.UnitId, tp)), primary: false));
+            buttons.Add(Ui.Pill("Taxpayer", async (_, _) => await Go(new TaxpayerPage(f.UnitId, tp.Id)), primary: false));
         Add(buttons);
 
         Add(Ui.H2("Movement history"));

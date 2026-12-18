@@ -50,40 +50,45 @@ public static class RecordService
         return db.Taxpayers.Count(t => t.UnitId == unitId);
     }
 
-    public record TaxpayerInput(string Cnic, string Ntn, string Strn, string Name, string BusinessName, string Address, string Status);
+    public record TaxpayerInput(string Cnic, string Ntn, string Name, string Category, string CellNo, string Address, string Status);
+
+    /// <summary>Checks an NTN (7 to 9 letters, digits or a dash). Returns it cleaned, or throws.</summary>
+    public static string CleanNtn(string text)
+    {
+        var ntn = text.Trim().ToUpperInvariant();
+        if (ntn.Length > 0 && (ntn.Length is < 7 or > 9 || !ntn.All(c => char.IsLetterOrDigit(c) || c == '-')))
+            throw new InvalidOperationException("NTN must be 7 to 9 characters (letters, digits or a dash).");
+        return ntn;
+    }
 
     /// <summary>
-    /// Checks a taxpayer's fields and returns them cleaned (CNIC / STRN digits only).
+    /// Checks a taxpayer's fields and returns them cleaned (CNIC digits only).
     /// Throws with a message the user can act on.
     /// </summary>
     private static TaxpayerInput Clean(TaxpayerInput t)
     {
         var cnic = Digits(t.Cnic);
-        var strn = Digits(t.Strn);
-        var ntn = t.Ntn.Trim().ToUpperInvariant();
-        if (cnic.Length == 0 && ntn.Length == 0 && strn.Length == 0)
-            throw new InvalidOperationException("Please enter at least one of CNIC, NTN or STRN.");
+        var ntn = CleanNtn(t.Ntn);
+        if (cnic.Length == 0 && ntn.Length == 0)
+            throw new InvalidOperationException("Please enter the CNIC or the NTN.");
         if (t.Cnic.Trim().Length > 0 && cnic.Length != 13) throw new InvalidOperationException("CNIC must be 13 digits (dashes are fine).");
-        if (ntn.Length > 0 && (ntn.Length is < 7 or > 9 || !ntn.All(c => char.IsLetterOrDigit(c) || c == '-')))
-            throw new InvalidOperationException("NTN must be 7 to 9 characters (letters, digits or a dash).");
-        if (t.Strn.Trim().Length > 0 && strn.Length != 13) throw new InvalidOperationException("STRN must be 13 digits.");
         if (t.Name.Trim().Length == 0) throw new InvalidOperationException("Please enter the taxpayer's name.");
-        return new TaxpayerInput(cnic, ntn, strn, t.Name.Trim(), t.BusinessName.Trim(), t.Address.Trim(), t.Status.Trim());
+        return new TaxpayerInput(cnic, ntn, t.Name.Trim(), t.Category.Trim(), t.CellNo.Trim(), t.Address.Trim(), t.Status.Trim());
     }
 
     /// <summary>
-    /// Another taxpayer in the unit with the same CNIC, NTN or STRN (null if none).
+    /// Another taxpayer in the unit with the same CNIC or NTN (null if none).
     /// </summary>
     private static string? Duplicate(Ums.Data.UmsDbContext db, Guid unitId, Guid? id, TaxpayerInput t)
     {
         var others = db.Taxpayers.AsNoTracking().Where(x => x.UnitId == unitId && x.Id != id).ToList();
         var same = others.FirstOrDefault(x =>
-            (t.Cnic.Length > 0 && x.Cnic == t.Cnic) || (t.Ntn.Length > 0 && x.Ntn == t.Ntn) || (t.Strn.Length > 0 && x.Strn == t.Strn));
+            (t.Cnic.Length > 0 && x.Cnic == t.Cnic) || (t.Ntn.Length > 0 && x.Ntn == t.Ntn));
         return same == null ? null : $"{same.Name} ({same.Numbers})";
     }
 
     /// <summary>
-    /// Adds (id = null) or changes a taxpayer. A duplicate CNIC / NTN / STRN throws <see cref="Pages.NeedsConfirmation"/>
+    /// Adds (id = null) or changes a taxpayer. A duplicate CNIC / NTN throws <see cref="Pages.NeedsConfirmation"/>
     /// unless <paramref name="confirmed"/>. Returns the taxpayer's id.
     /// </summary>
     public static Guid SaveTaxpayer(Guid unitId, Guid? id, TaxpayerInput input, bool confirmed)
@@ -93,7 +98,7 @@ public static class RecordService
         Taxpayer? row = id is Guid existing ? db.Taxpayers.Find(existing) ?? throw new InvalidOperationException("Taxpayer not found.") : null;
         Guard(unitId, row);
         if (!confirmed && Duplicate(db, unitId, id, t) is string dup)
-            throw new Pages.NeedsConfirmation($"This unit already has a taxpayer with the same CNIC, NTN or STRN: {dup}. Save anyway?");
+            throw new Pages.NeedsConfirmation($"This unit already has a taxpayer with the same CNIC or NTN: {dup}. Save anyway?");
 
         if (row == null)
         {
@@ -102,16 +107,16 @@ public static class RecordService
         }
         row.Cnic = t.Cnic;
         row.Ntn = t.Ntn;
-        row.Strn = t.Strn;
         row.Name = t.Name;
-        row.BusinessName = t.BusinessName;
+        row.Category = t.Category;
+        row.CellNo = t.CellNo;
         row.Address = t.Address;
         row.Status = t.Status;
         db.SaveChanges();
         return row.Id;
     }
 
-    /// <summary>Deletes a taxpayer that has no files. Returns an error message or null.</summary>
+    /// <summary>Deletes a taxpayer that has no files, liabilities or businesses. Returns an error message or null.</summary>
     public static string? DeleteTaxpayer(Guid id)
     {
         using var db = Db.Open();
@@ -122,9 +127,107 @@ public static class RecordService
             return "This taxpayer has a file in Record. Delete or change that file first.";
         if (db.Liabilities.Any(l => l.TaxpayerId == id))
             return "This taxpayer has liabilities in Tax Liability. Delete those first.";
+        if (db.Businesses.Any(x => x.TaxpayerId == id))
+            return "This taxpayer has businesses (STRNs). Delete those first.";
         db.Taxpayers.Remove(row); // soft delete
         db.SaveChanges();
         return null;
+    }
+
+    // ---------------------------------------------------------------- businesses (one STRN each)
+
+    public static List<Business> BusinessesOf(Guid taxpayerId)
+    {
+        using var db = Db.Open();
+        return db.Businesses.AsNoTracking().Where(x => x.TaxpayerId == taxpayerId).ToList()
+            .OrderBy(x => x.BusinessName).ThenBy(x => x.Strn).ToList();
+    }
+
+    /// <summary>All businesses of the unit (for pickers), by business name.</summary>
+    public static List<Business> Businesses(Guid unitId)
+    {
+        using var db = Db.Open();
+        return db.Businesses.AsNoTracking().Where(x => x.UnitId == unitId).ToList()
+            .OrderBy(x => x.BusinessName).ThenBy(x => x.Strn).ToList();
+    }
+
+    public static Business? FindBusiness(Guid id)
+    {
+        using var db = Db.Open();
+        return db.Businesses.AsNoTracking().FirstOrDefault(x => x.Id == id);
+    }
+
+    public record BusinessInput(string Strn, string BusinessName, string Address, string PrincipalActivity, DateTime? RegisteredOn);
+
+    /// <summary>Adds (id = null) or changes a business of a taxpayer. The STRN must be 13 digits and not used by another business of the unit.</summary>
+    public static Guid SaveBusiness(Guid taxpayerId, Guid? id, BusinessInput input)
+    {
+        var strn = Digits(input.Strn);
+        if (strn.Length != 13) throw new InvalidOperationException("STRN must be 13 digits.");
+        using var db = Db.Open();
+        var taxpayer = db.Taxpayers.Find(taxpayerId) ?? throw new InvalidOperationException("Taxpayer not found.");
+        Business? row = id is Guid existing ? db.Businesses.Find(existing) ?? throw new InvalidOperationException("Business not found.") : null;
+        Guard(taxpayer.UnitId, row);
+        var same = db.Businesses.AsNoTracking().FirstOrDefault(x => x.UnitId == taxpayer.UnitId && x.Strn == strn && x.Id != id);
+        if (same != null)
+        {
+            var owner = db.Taxpayers.AsNoTracking().FirstOrDefault(x => x.Id == same.TaxpayerId);
+            throw new InvalidOperationException($"STRN {strn} is already used by {same.Label}" + (owner != null ? $" of {owner.Name}." : "."));
+        }
+
+        if (row == null)
+        {
+            row = new Business { UnitId = taxpayer.UnitId, TaxpayerId = taxpayerId };
+            db.Businesses.Add(row);
+        }
+        row.Strn = strn;
+        row.BusinessName = input.BusinessName.Trim();
+        row.Address = input.Address.Trim();
+        row.PrincipalActivity = input.PrincipalActivity.Trim();
+        row.RegisteredOn = input.RegisteredOn?.Date;
+
+        var others = db.Businesses.AsNoTracking().Where(x => x.TaxpayerId == taxpayerId && x.Id != row.Id).ToList();
+        taxpayer.SetSummary(others.Append(row));
+        db.SaveChanges();
+        return row.Id;
+    }
+
+    /// <summary>Deletes a business that has no liabilities. Returns an error message or null.</summary>
+    public static string? DeleteBusiness(Guid id)
+    {
+        using var db = Db.Open();
+        var row = db.Businesses.Find(id);
+        if (row == null) return "Business not found.";
+        Guard(row.UnitId, row);
+        if (db.Liabilities.Any(l => l.BusinessId == id))
+            return "This business has liabilities in Tax Liability. Delete or change those first.";
+        db.Businesses.Remove(row); // soft delete
+        if (db.Taxpayers.Find(row.TaxpayerId) is Taxpayer taxpayer)
+            taxpayer.SetSummary(db.Businesses.AsNoTracking().Where(x => x.TaxpayerId == row.TaxpayerId && x.Id != id).ToList());
+        db.SaveChanges();
+        return null;
+    }
+
+    /// <summary>
+    /// Runs once on start: taxpayers from before businesses existed kept one STRN / business name on the taxpayer.
+    /// Each such taxpayer gets one business with that STRN, business name and address.
+    /// </summary>
+    public static void MoveOldBusinesses(Ums.Data.UmsDbContext db)
+    {
+        const string done = "BusinessesMoved";
+        if (db.Settings.Any(s => s.Key == done)) return;
+        var withBusiness = db.Businesses.IgnoreQueryFilters().Select(x => x.TaxpayerId).Distinct().ToHashSet();
+        foreach (var t in db.Taxpayers.Where(t => t.Strn != "" || t.BusinessName != "").ToList())
+        {
+            if (withBusiness.Contains(t.Id)) continue;
+            db.Businesses.Add(new Business
+            {
+                UnitId = t.UnitId, TaxpayerId = t.Id, Strn = Digits(t.Strn), BusinessName = t.BusinessName,
+                Address = t.Address, CreatedBy = t.CreatedBy, DeviceId = t.DeviceId
+            });
+        }
+        db.Settings.Add(new Setting { Key = done, Value = "1" });
+        db.SaveChanges();
     }
 
     // ---------------------------------------------------------------- files

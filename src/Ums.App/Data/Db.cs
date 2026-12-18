@@ -31,6 +31,8 @@ public static class Db
         SchemaUpgrade.Upgrade(db);
         // DAK numbers are plain numbers now ("12", not "Unit-05-12").
         DakService.PlainNumbers(db);
+        // Taxpayers from before businesses existed: move their single STRN into a Business (once).
+        RecordService.MoveOldBusinesses(db);
 
         // Units are created by the Admin (Manage Units); nothing is made automatically.
         // Users from the first build kept one unit in User.UnitId: move it to the UserUnits table.

@@ -54,7 +54,7 @@ public class TaxLiabilityPage : BasePage
         if (taxpayer == null)
             buttons.Add(Ui.Pill($"Taxpayers ({RecordService.TaxpayerCount(_unitId)})", async (_, _) => await Go(new TaxpayersPage(_unitId)), primary: false));
         else
-            buttons.Add(Ui.Pill("Taxpayer details", async (_, _) => await Go(TaxpayerForms.Form(_unitId, taxpayer)), primary: false));
+            buttons.Add(Ui.Pill("Taxpayer details", async (_, _) => await Go(new TaxpayerPage(_unitId, taxpayer.Id)), primary: false));
         Add(buttons);
 
         // Search and filters.
@@ -144,6 +144,7 @@ public class LiabilityPage : BasePage
         var details = new VerticalStackLayout { Spacing = 4 };
         details.Add(new Label { Text = r.TaxpayerName, FontSize = 16, FontFamily = Ui.FontStrong, TextColor = Ui.Ink });
         if (r.Taxpayer != null && r.Taxpayer.Numbers.Length > 0) details.Add(Ui.Small(r.Taxpayer.Numbers));
+        if (l.BusinessId is Guid bid && RecordService.FindBusiness(bid) is Business biz) details.Add(Ui.Small($"Business: {biz.Label}"));
         var order = l.OrderNo.Length > 0 ? $"Order no. {l.OrderNo}" : "Order no. —";
         if (l.OrderDate is DateTime od) order += $" dated {od:d MMM yyyy}";
         details.Add(Ui.Small(order));
@@ -163,7 +164,7 @@ public class LiabilityPage : BasePage
         buttons.Add(Ui.Pill("+ Payment", async (_, _) => await Go(TaxForms.Payment(_id, null, r.Balance))));
         buttons.Add(Ui.Pill(Auth.CanEdit(l) ? "Edit liability" : "View details", async (_, _) => await Go(TaxForms.Liability(l.UnitId, l, null)), primary: false));
         if (r.Taxpayer is Taxpayer tp)
-            buttons.Add(Ui.Pill("Taxpayer", async (_, _) => await Go(TaxpayerForms.Form(l.UnitId, tp)), primary: false));
+            buttons.Add(Ui.Pill("Taxpayer", async (_, _) => await Go(new TaxpayerPage(l.UnitId, tp.Id)), primary: false));
         Add(buttons);
 
         Add(Ui.H2("Payments"));
@@ -181,6 +182,8 @@ public class LiabilityPage : BasePage
 /// <summary>Add / edit forms for liabilities and payments.</summary>
 public static class TaxForms
 {
+    private const string NoBusiness = "— Taxpayer as a whole (no single STRN)";
+
     /// <param name="taxpayerId">Taxpayer to pick first (when added from a taxpayer's list).</param>
     public static Page Liability(Guid unitId, Liability? l, Guid? taxpayerId)
     {
@@ -189,12 +192,20 @@ public static class TaxForms
         var items = taxpayers.Select(t => t.Numbers.Length > 0 ? $"{t.Name} · {t.Numbers}" : t.Name).ToList();
         var pick = l?.TaxpayerId ?? taxpayerId;
         int selected = pick is Guid id ? Math.Max(0, taxpayers.FindIndex(t => t.Id == id)) : 0;
+        // Business (STRN): optional, e.g. for sales tax; income tax is for the taxpayer as a whole.
+        var names = taxpayers.ToDictionary(t => t.Id, t => t.Name);
+        var businesses = RecordService.Businesses(unitId).Where(b => names.ContainsKey(b.TaxpayerId))
+            .OrderBy(b => names[b.TaxpayerId]).ThenBy(b => b.BusinessName).ToList();
+        var bizItems = new List<string> { NoBusiness };
+        bizItems.AddRange(businesses.Select(b => $"{b.Label} · {names[b.TaxpayerId]}"));
+        int bizSelected = l?.BusinessId is Guid lb ? businesses.FindIndex(b => b.Id == lb) + 1 : 0;
 
         return new FormPage(l == null ? "Add liability" : $"Liability {l.TaxType} {l.TaxYear}", f =>
         {
             if (!canEdit) f.Note("A Clerk can change only the entries they made. You can view this liability.");
             if (taxpayers.Count == 0) f.Note("This unit has no taxpayers yet. Add the taxpayer first (Taxpayers button).");
             f.Choice("taxpayer", "Taxpayer", items, selected);
+            if (businesses.Count > 0) f.Choice("business", "Business (STRN)", bizItems, Math.Max(0, bizSelected));
             f.Number("year", "Tax year", DateTime.Today.Year.ToString());
             f.EntryFor("year")!.Text = (l?.TaxYear ?? DateTime.Today.Year).ToString();
             f.Choice("type", "Tax type", TaxTypes.All, l?.TaxType ?? TaxTypes.All[0]);
@@ -211,8 +222,10 @@ public static class TaxForms
             if (!canEdit) return "A Clerk can change only the entries they made.";
             var i = f.Index("taxpayer");
             if (i < 0 || i >= taxpayers.Count) return "Please add or choose the taxpayer first.";
+            var bi = f.Index("business");
+            Guid? businessId = bi > 0 && bi <= businesses.Count ? businesses[bi - 1].Id : null;
             TaxService.SaveLiability(unitId, l?.Id, new TaxService.LiabilityInput(
-                taxpayers[i].Id, f.Get("year"), f.Get("type"), f.Get("orderno"),
+                taxpayers[i].Id, businessId, f.Get("year"), f.Get("type"), f.Get("orderno"),
                 f.Get("hasdate") == "Yes" ? f.GetDate("orderdate") : null,
                 f.Get("section"), f.Get("amount"), f.Get("stage"), f.Get("remarks")));
             return null;
