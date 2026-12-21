@@ -91,6 +91,8 @@ Later, when the user says so: several PCs over the **LAN** sharing SQL Server Ex
   (no R/D prefix). Each register has its own count, which starts again from 1 every **1 January**. A number is unique within its year.
 - **Receipt register:** diary no., date received, from, letter no. and date, subject, taxpayer (optional), marked to
   (unit staff or typed), status **Pending / Disposed**, remarks, scanned copy (PDF or picture, stored by the app, opened with an Open button).
+- **Show cause notices:** entered as despatches with Type Show cause notice / Reminder (taxpayer, optional STRN, section, tax period, compliance date, amount, status Open / Replied / Order passed / Closed). Reminders link
+  to their notice. The despatch no. is the notice no.; To and Subject are filled in automatically. Notices screen with search and an Overdue filter; the taxpayer screen shows its notices.
 - **Despatch register:** despatch no., date, to, subject, mode (By hand, Post, Courier, Email, Other), taxpayer (optional),
   reply to a receipt (optional; can mark that receipt Disposed), remarks, scanned copy.
 - **DAK home:** counts, + Receipt / + Despatch, register switch, search, filters (All / Pending / Disposed / This month).

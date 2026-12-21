@@ -38,6 +38,8 @@ public class AppShell : Shell
                     var a = app;
                     own.Add(new(null, AppRoute(unit, a), a, () => AppPage.Make(id, a), Icon: AppIcon(a)));
                 }
+                // Taxpayers: in every unit (DAK, Record and Tax Liability all use them).
+                own.Add(new(null, TaxpayersRoute(unit), "Taxpayers", () => new TaxpayersPage(id), Icon: Ui.Glyph.Users));
                 if (Auth.CanSeeReports)
                     own.Add(new(null, "reports-" + unit.Id.ToString("N"), "Reports", () => new ReportsPage(id), Icon: Ui.Glyph.Chart));
             }
@@ -69,6 +71,8 @@ public class AppShell : Shell
     }
 
     public static string UnitRoute(Unit unit) => "unit-" + unit.Id.ToString("N");
+
+    public static string TaxpayersRoute(Unit unit) => "taxpayers-" + unit.Id.ToString("N");
 
     public static string AppRoute(Unit unit, string app) => $"app-{app.Replace(" ", "").ToLowerInvariant()}-{unit.Id:N}";
 
@@ -163,9 +167,7 @@ public class AppShell : Shell
             Margin = new Thickness(0, 0, 0, 8),
             Content = header
         };
-        var homeTap = new TapGestureRecognizer();
-        homeTap.Tapped += async (_, _) => await ((AppShell)Shell.Current).OpenAsync(HomeRoute);
-        headerBox.GestureRecognizers.Add(homeTap);
+        Ui.Clickable(headerBox, () => ((AppShell)Shell.Current).OpenAsync(HomeRoute));
         stack.Add(headerBox);
 
         for (int i = 0; i < _menu.Count; i++)
@@ -209,9 +211,7 @@ public class AppShell : Shell
                 Content = row
             };
             var route = m.Route;
-            var tap = new TapGestureRecognizer();
-            tap.Tapped += async (_, _) => await ((AppShell)Shell.Current).OpenAsync(route);
-            item.GestureRecognizers.Add(tap);
+            Ui.Clickable(item, () => ((AppShell)Shell.Current).OpenAsync(route));
             stack.Add(item);
         }
 
@@ -245,15 +245,19 @@ public class AppShell : Shell
         var label = new HorizontalStackLayout { Spacing = 12, Padding = new Thickness(14, 7) };
         label.Add(Ui.Icon(glyph, 16, Ui.Muted));
         label.Add(new Label { Text = text, FontSize = 13, TextColor = Ui.Muted, VerticalOptions = LayoutOptions.Center });
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) =>
+        Ui.Clickable(label, async () =>
         {
             if (Shell.Current is AppShell shell) shell.FlyoutIsPresented = false;
             await onTap();
-        };
-        label.GestureRecognizers.Add(tap);
+        });
         return label;
     }
+
+    /// <summary>True when the open menu screen is the first screen (dashboard), so Back has nowhere to go.</summary>
+    public static bool IsHome => _current == HomeRoute;
+
+    /// <summary>Opens the first screen (dashboard).</summary>
+    public Task OpenHomeAsync() => OpenAsync(HomeRoute);
 
     public async Task OpenAsync(string route)
     {

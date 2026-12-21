@@ -18,6 +18,65 @@
 
 ## 18 Dec 2026
 
+### Show cause notices and reminders in DAK despatch (approved plan)
+- A despatch has a **Type**: Letter, **Show cause notice** or **Reminder**. A notice / reminder needs the **taxpayer**
+  (optionally one business / STRN), section, tax period, **compliance date**, amount (optional).
+  The **despatch no. is the notice / reminder no.** To and Subject are not asked: To = the business name (or taxpayer),
+  Subject = "Show Cause Notice u/s 22" / "Reminder of Show Cause Notice u/s 22".
+- After saving a notice / reminder the form opens again, empty, with the same type, date and compliance date and the next despatch no.
+- Despatch form in lines: **No. | Date | Type**, taxpayer and STRN, **Section | Period from | Period to | Compliance date**
+  amount, **Notice status | Mode | Remarks | Scanned copy**. Receipt form: **Diary no. | Date**.
+- **Law** box after Section: Sales Tax Act, 1990 (default) or Income Tax Ordinance, 2001.
+  Subject: "Show Cause Notice u/s 22 of the Sales Tax Act, 1990".
+- **Dates are typed** (day first: 18-12-2026, 18/12/26, 181226, 18-12, 18) with a calendar button beside; shown as 18-Dec-2026.
+- **Tax period from / to** typed as month/year (07/2025, 7/25, Jul-2025); From fills To with the June ending that tax year.
+- After choosing the taxpayer of a notice the cursor goes to **Section**.
+- **Same despatch no. for two parties** (old practice): if the number is already used that year, Save asks
+  "Save this one as 304-A?" and saves it as 304-A (then 304-B …). 304-A can also be typed directly.
+- Every form has **Save | Close**; Close warns when something was typed or changed and not saved.
+- **Back** button at the top left of every screen (except the dashboard). On a menu screen it opens the dashboard;
+  on a form it works like Close (warns about unsaved changes). On the PC the **Esc** key does the same.
+- Notice form lines: **Section | Law | Period from | Period to**, then **Compliance date | Amount involved | Notice status | Mode**,
+  then **Remarks | Scanned copy**. A box that is hidden (e.g. for a letter) gives its room to the others on its line.
+- **Number already saved?** On a new despatch / notice / reminder, leaving the Despatch no. box checks that number for the year.
+  If it is saved, the saved one is shown locked with a yellow note (all entries with that number listed) and three buttons:
+  **Edit this one**, **New as 304-A**, **Change number**.
+- A new despatch / notice / reminder form opens with the cursor in **Despatch no.**, the suggested number selected (type over it or Tab on).
+- **Taxpayer import**: the Address column is now saved on the taxpayer too (not only on the business). Importing the same file again
+  with "update existing" fills the taxpayers whose address is empty; an address typed in the app is kept.
+- **Database fix (runs once at start)**: taxpayers with an empty address get the address of their first business,
+  so taxpayers imported before this change get their address without importing again.
+- **Taxpayers tile** in every unit's Apps (taxpayers · STRNs · overdue notices) opens the taxpayer list; also in the side menu for officers and clerks.
+- **Taxpayers list is quick**: the first 25 show at once, the rest load in the background; search works as you type.
+- **Hover and click feedback**: buttons get lighter under the mouse and darker / smaller while pressed; tiles, list rows,
+  side-menu items and Back get a tint and a hand cursor, dim at once when clicked, and can't be opened twice by a double click.
+- **Taxpayer search is faster and finds addresses**: the list is loaded once and searched in memory after a short pause in typing
+  (Choose taxpayer shows the top 25). Search also matches the taxpayer's and their businesses' addresses, and every word
+  typed must match in any order ("chak 228" finds "CHAK NO 228, RB").
+- **Address under each taxpayer** in Choose taxpayer and the Taxpayers list (the taxpayer's own, else their first business's).
+- **Loading look**: "Searching…" and "Loading 125 of 1,773…" with a spinner; a spinner on a clicked tile, row or menu item;
+  Save and Import from Excel show "Please wait…" and can't be pressed twice.
+
+### Every DAK paper goes in a file (21 Dec 2026)
+- Receipt, despatch, notice and reminder forms have **Put in file**: search a Taxpayer file or a Misc. (department) file
+  (the paper's taxpayer's files first; Enter picks the top match), or **+ New file** right there. Optional when saving.
+- A new notice / reminder / reply goes in the last notice's, the reminded notice's or the answered letter's file.
+- Receipt and notice screens show **In file: …**, the **file history** (put in, moved, by whom) and **Put in file / Move to another file**.
+- A file shows **Papers in file (n)**; a taxpayer shows **Papers (n)** (wherever filed); DAK shows **Pending to file (n)**.
+  On these lists papers can be ticked and **moved** together, or taken out of the file; from a general (Misc.) file,
+  **Make a file for a taxpayer and move their papers** collects one taxpayer's papers into their own file.
+- A file that holds papers can't be deleted until they are moved. Database: new FileId on receipts / despatches and a PaperMoves table (added automatically).
+- **Tick by despatch no.** on Pending to file / Papers in file: ticks despatches From–To of a year (304, 304-A … 323),
+  only notices, only reminders or all; then put them all in one file at once.
+- **Taxpayers list** no longer loads everyone: it opens with the count only; type and press **Enter** to list the matches (100 at a time, Show more).
+- Taxpayer search: the top match is marked and **Enter** picks it.
+- A **reminder** is linked to one of the taxpayer's notices and has its own compliance date.
+- A notice has a **status**: Open, Replied, Order passed, Closed. **Overdue** = Open and the latest compliance date has passed.
+- **Notices** screen (DAK button, and on the taxpayer screen): search by notice no., taxpayer, CNIC, NTN, STRN, section,
+  tax period; filters Notices / Reminders / Open / **Overdue**. Notice screen with its reminders, **+ Reminder**, Change status.
+- **Taxpayer search box** replaces the long taxpayer drop-downs (receipt, despatch, liability, taxpayer file):
+  Choose opens a search by name, business, CNIC, NTN or STRN.
+
 ### Taxpayers: businesses (STRN) and import from Excel (approved plan)
 - A **taxpayer** is one NTN (CNIC, NTN, name, **category**, **cell no**, address, status). A taxpayer can have **several
   businesses**, each with exactly **one STRN** (business name, address, principal activity, registered on).

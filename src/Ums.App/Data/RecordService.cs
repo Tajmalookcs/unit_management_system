@@ -24,18 +24,64 @@ public static class RecordService
 
     // ---------------------------------------------------------------- taxpayers
 
-    public static List<Taxpayer> Taxpayers(Guid unitId, string search = "")
+    public static List<Taxpayer> Taxpayers(Guid unitId, string search = "") => LoadSearch(unitId).Find(search);
+
+    /// <summary>The unit's taxpayers loaded once, to search in memory as the user types.</summary>
+    public static TaxpayerSearch LoadSearch(Guid unitId)
     {
         using var db = Db.Open();
-        var list = db.Taxpayers.AsNoTracking().Where(t => t.UnitId == unitId).ToList();
-        search = search.Trim();
-        if (search.Length > 0)
+        var list = db.Taxpayers.AsNoTracking().Where(t => t.UnitId == unitId).OrderBy(t => t.Name).ToList();
+        var addresses = db.Businesses.AsNoTracking().Where(b => b.UnitId == unitId && b.Address != "")
+            .Select(b => new { b.TaxpayerId, b.Address }).ToList()
+            .GroupBy(b => b.TaxpayerId).ToDictionary(g => g.Key, g => string.Join(" | ", g.Select(b => b.Address)));
+        return new TaxpayerSearch(list.Select(t =>
         {
-            var digits = Digits(search);
-            list = list.Where(t => Has(t.Name, search) || Has(t.BusinessName, search) || Has(t.Ntn, search)
-                || (digits.Length > 0 && (t.Cnic.Contains(digits) || t.Strn.Contains(digits) || Digits(t.Ntn).Contains(digits)))).ToList();
+            var bizAddresses = addresses.GetValueOrDefault(t.Id, "");
+            return new TaxpayerSearch.Entry(t,
+                string.Join(" | ", t.Name, t.BusinessName, t.Ntn, t.Address, bizAddresses).ToLowerInvariant(),
+                string.Join(" | ", t.Cnic, t.Strn, Digits(t.Ntn)),
+                t.Address.Length > 0 ? t.Address : bizAddresses.Split(" | ")[0]);
+        }).ToList());
+    }
+
+    /// <summary>
+    /// Search over name, business name, NTN, CNIC, STRN and addresses (the taxpayer's and their businesses').
+    /// Every word typed must match, in any order: "chak 228" finds "CHAK NO 228, RB".
+    /// </summary>
+    public sealed class TaxpayerSearch
+    {
+        /// <param name="Address">Shown under the taxpayer: their own address, else their first business's.</param>
+        public record Entry(Taxpayer Taxpayer, string Text, string Numbers, string Address);
+
+        private readonly List<Entry> _all;
+        private readonly Dictionary<Guid, string> _address;
+
+        public TaxpayerSearch(List<Entry> all)
+        {
+            _all = all;
+            _address = all.ToDictionary(e => e.Taxpayer.Id, e => e.Address);
         }
-        return list.OrderBy(t => t.Name).ToList();
+
+        /// <summary>The address to show under a taxpayer ("" when none).</summary>
+        public string AddressOf(Guid taxpayerId) => _address.GetValueOrDefault(taxpayerId, "");
+
+        /// <summary>"Address: …" for a row's second line, or null when there is none.</summary>
+        public string? AddressLine(Guid taxpayerId) => AddressOf(taxpayerId) is { Length: > 0 } a ? "Address: " + a : null;
+
+        public int Count => _all.Count;
+
+        public List<Taxpayer> Find(string search)
+        {
+            var words = search.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0) return _all.Select(e => e.Taxpayer).ToList();
+            var digits = words.Select(Digits).ToArray();
+            return _all.Where(e =>
+            {
+                for (int i = 0; i < words.Length; i++)
+                    if (!e.Text.Contains(words[i]) && !(digits[i].Length > 0 && e.Numbers.Contains(digits[i]))) return false;
+                return true;
+            }).Select(e => e.Taxpayer).ToList();
+        }
     }
 
     public static Taxpayer? FindTaxpayer(Guid id)
@@ -48,6 +94,13 @@ public static class RecordService
     {
         using var db = Db.Open();
         return db.Taxpayers.Count(t => t.UnitId == unitId);
+    }
+
+    /// <summary>Businesses (STRNs) of the unit's taxpayers.</summary>
+    public static int BusinessCount(Guid unitId)
+    {
+        using var db = Db.Open();
+        return db.Businesses.Count(b => b.UnitId == unitId);
     }
 
     public record TaxpayerInput(string Cnic, string Ntn, string Name, string Category, string CellNo, string Address, string Status);
@@ -302,10 +355,10 @@ public static class RecordService
     }
 
     /// <summary>Adds (id = null) or changes a Misc. file.</summary>
-    public static void SaveMiscFile(Guid unitId, Guid? id, string fileNo, string title, string status)
+    public static Guid SaveMiscFile(Guid unitId, Guid? id, string fileNo, string title, string status)
     {
         if (title.Trim().Length == 0) throw new InvalidOperationException("Please enter the file's title / subject.");
-        SaveFile(unitId, id, fileNo, f =>
+        return SaveFile(unitId, id, fileNo, f =>
         {
             f.FileType = FileTypes.Misc;
             f.Title = title.Trim();
@@ -315,9 +368,9 @@ public static class RecordService
     }
 
     /// <summary>Adds (id = null) or changes a Taxpayer file.</summary>
-    public static void SaveTaxpayerFile(Guid unitId, Guid? id, string fileNo, Guid taxpayerId, string status)
+    public static Guid SaveTaxpayerFile(Guid unitId, Guid? id, string fileNo, Guid taxpayerId, string status)
     {
-        SaveFile(unitId, id, fileNo, f =>
+        return SaveFile(unitId, id, fileNo, f =>
         {
             f.FileType = FileTypes.Taxpayer;
             f.Title = "";
@@ -337,7 +390,7 @@ public static class RecordService
             ? $"File number {fileNo} is already used in this unit." : null;
     }
 
-    private static void SaveFile(Guid unitId, Guid? id, string fileNo, Action<OfficeFile> fill)
+    private static Guid SaveFile(Guid unitId, Guid? id, string fileNo, Action<OfficeFile> fill)
     {
         if (FileNoProblem(unitId, id, fileNo) is string problem) throw new InvalidOperationException(problem);
         fileNo = fileNo.Trim();
@@ -352,6 +405,7 @@ public static class RecordService
         row.FileNo = fileNo;
         fill(row);
         db.SaveChanges();
+        return row.Id;
     }
 
     /// <summary>Deletes a file (soft delete; it stays in the database and the audit log). Returns an error or null.</summary>
@@ -361,6 +415,8 @@ public static class RecordService
         var row = db.Files.Find(id);
         if (row == null) return "File not found.";
         Guard(row.UnitId, row);
+        var papers = db.Receipts.Count(r => r.FileId == id) + db.Despatches.Count(d => d.FileId == id);
+        if (papers > 0) return $"This file has {papers} DAK paper(s). Move them to another file first (Papers in file).";
         db.Files.Remove(row);
         db.SaveChanges();
         return null;

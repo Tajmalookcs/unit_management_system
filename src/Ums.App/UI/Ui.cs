@@ -15,6 +15,31 @@ public record RowData(string Title, string Sub, string Right, string? Badge = nu
     /// <summary>Badge colours (default: grey chip, or orange when Warn).</summary>
     public Color? BadgeBg { get; init; }
     public Color? BadgeInk { get; init; }
+
+    /// <summary>Optional second line in small grey text (e.g. the taxpayer's address).</summary>
+    public string? Line2 { get; init; }
+}
+
+/// <summary>A small status line with a spinner: "Searching…", "Loading 125 of 1,773…", then "1,773 taxpayers".</summary>
+public class BusyLine : HorizontalStackLayout
+{
+    private readonly ActivityIndicator _spin = new() { WidthRequest = 16, HeightRequest = 16, Color = Ui.Accent, IsRunning = false, IsVisible = false, VerticalOptions = LayoutOptions.Center };
+    private readonly Label _text = new() { FontSize = 12, TextColor = Ui.Muted, VerticalOptions = LayoutOptions.Center };
+
+    public BusyLine()
+    {
+        Spacing = 8;
+        Add(_spin);
+        Add(_text);
+    }
+
+    /// <summary>Shows the text, with the spinner turning while <paramref name="busy"/>.</summary>
+    public void Set(string text, bool busy = false)
+    {
+        _text.Text = text;
+        _spin.IsRunning = busy;
+        _spin.IsVisible = busy;
+    }
 }
 
 /// <summary>
@@ -40,6 +65,9 @@ public class ListRow : ContentView
 
     /// <summary>Marks the row (e.g. the item Enter will add on the Sale screen).</summary>
     public void Highlight(Color bg) => _box.BackgroundColor = bg;
+
+    /// <summary>The rounded box behind the row (tinted on mouse hover).</summary>
+    public Border Box => _box;
 }
 
 /// <summary>
@@ -190,6 +218,7 @@ public static class Ui
             Shadow = Halo(0.18f, 12)
         };
         b.Clicked += onClick;
+        Feedback(b, Accent, Color.FromArgb("#22C7E3"), Color.FromArgb("#0891A8"));
         return b;
     }
 
@@ -202,7 +231,162 @@ public static class Ui
             Padding = new Thickness(16, 0)
         };
         b.Clicked += onClick;
+        Feedback(b, Color.FromRgba(255, 255, 255, 0.55), Color.FromRgba(255, 255, 255, 0.95), Color.FromArgb("#D3DAE6"));
         return b;
+    }
+
+    // ---- Hover and click feedback
+    /// <summary>Tint of a row or tile under the mouse.</summary>
+    public static readonly Color HoverTint = Color.FromRgba(30, 58, 138, 0.07);
+
+    /// <summary>A button: lighter under the mouse, darker and slightly smaller while pressed, hand cursor.</summary>
+    private static void Feedback(Button b, Color normal, Color over, Color pressed)
+    {
+        bool inside = false;
+        var pointer = new PointerGestureRecognizer();
+        pointer.PointerEntered += (_, _) => { inside = true; b.BackgroundColor = over; };
+        pointer.PointerExited += (_, _) => { inside = false; b.BackgroundColor = normal; b.Scale = 1; };
+        b.GestureRecognizers.Add(pointer);
+        b.Pressed += (_, _) => { b.BackgroundColor = pressed; b.Scale = 0.97; };
+        b.Released += (_, _) => { b.BackgroundColor = inside ? over : normal; b.Scale = 1; };
+        HandCursor(b);
+    }
+
+    /// <summary>
+    /// Makes a tile, row or small button clickable with feedback: tinted under the mouse (hand cursor on the PC),
+    /// dimmed at once when clicked so the click is seen while the next screen opens, and not run twice at the same time.
+    /// </summary>
+    /// <param name="tint">The part that gets the hover tint (default the view itself).</param>
+    /// <param name="spinner">False for small round buttons, where a spinner would cover the text.</param>
+    public static void Clickable(View v, Func<Task> onTap, VisualElement? tint = null, bool spinner = true)
+    {
+        var target = tint ?? v;
+        var box = spinner ? target as Border ?? v as Border : null; // gets a small spinner while the click is worked on
+        Color? normal = null;
+        bool saved = false, busy = false;
+        void Restore()
+        {
+            if (!saved) return;
+            target.BackgroundColor = normal;
+            saved = false;
+        }
+        var pointer = new PointerGestureRecognizer();
+        pointer.PointerEntered += (_, _) =>
+        {
+            if (!saved) { normal = target.BackgroundColor; saved = true; }
+            target.BackgroundColor = Hover(normal);
+        };
+        pointer.PointerExited += (_, _) => Restore();
+        v.GestureRecognizers.Add(pointer);
+
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += async (_, _) =>
+        {
+            if (busy) return;
+            busy = true;
+            v.Opacity = 0.55;
+            var spinning = ShowSpinner(box);
+            try
+            {
+                await Task.Delay(60); // let the dimmed look and the spinner show before a slow screen is built
+                await onTap();
+            }
+            catch (Exception ex) { Log.Error("Tap", ex); }
+            finally
+            {
+                v.Opacity = 1;
+                if (box != null && spinning != null) HideSpinner(box, spinning);
+                Restore();
+                busy = false;
+            }
+        };
+        v.GestureRecognizers.Add(tap);
+        HandCursor(v);
+    }
+
+    /// <summary>Puts a small turning spinner at the right of the box's content. Returns the content it wrapped.</summary>
+    private static View? ShowSpinner(Border? box)
+    {
+        if (box?.Content is not View inner) return null;
+        try
+        {
+            box.Content = null;
+            var g = new Grid();
+            g.Add(inner);
+            g.Add(new ActivityIndicator
+            {
+                IsRunning = true, Color = Accent, WidthRequest = 18, HeightRequest = 18,
+                HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Center, Margin = new Thickness(0, 0, 4, 0)
+            });
+            box.Content = g;
+            return inner;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Spinner", ex);
+            if (box.Content == null) box.Content = inner;
+            return null;
+        }
+    }
+
+    private static void HideSpinner(Border box, View inner)
+    {
+        try
+        {
+            if (box.Content is Grid g && g.Contains(inner))
+            {
+                box.Content = null;
+                g.Children.Clear();
+                box.Content = inner;
+            }
+        }
+        catch (Exception ex) { Log.Error("Spinner", ex); }
+    }
+
+    /// <summary>Runs slow work from a button: the button shows "Please wait…" and can't be pressed again until it ends.</summary>
+    public static async Task WhileBusy(Button b, Func<Task> work)
+    {
+        if (!b.IsEnabled) return;
+        var text = b.Text;
+        b.Text = "Please wait…";
+        b.IsEnabled = false;
+        try
+        {
+            await Task.Delay(50); // let the button redraw before the work starts
+            await work();
+        }
+        finally
+        {
+            b.Text = text;
+            b.IsEnabled = true;
+        }
+    }
+
+    private static Color Hover(Color? c)
+    {
+        if (c == null || c.Alpha < 0.05f) return HoverTint;
+        const float k = 0.07f; // a touch of the app blue, a little more solid
+        return new Color(c.Red * (1 - k) + AppBlue.Red * k, c.Green * (1 - k) + AppBlue.Green * k,
+            c.Blue * (1 - k) + AppBlue.Blue * k, Math.Max(c.Alpha, 0.85f));
+    }
+
+    /// <summary>Hand cursor over the view on the PC.</summary>
+    public static void HandCursor(View v)
+    {
+#if WINDOWS
+        v.HandlerChanged += (_, _) =>
+        {
+            if (v.Handler?.PlatformView is not global::Microsoft.UI.Xaml.UIElement el) return;
+            try
+            {
+                // UIElement.ProtectedCursor is protected: set it the usual way, by reflection.
+                typeof(global::Microsoft.UI.Xaml.UIElement)
+                    .GetProperty("ProtectedCursor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?
+                    .SetValue(el, global::Microsoft.UI.Input.InputSystemCursor.Create(global::Microsoft.UI.Input.InputSystemCursorShape.Hand));
+            }
+            catch (Exception ex) { Log.Error("Hand cursor", ex); }
+        };
+#endif
     }
 
     /// <summary>A short pill button that keeps its own width (e.g. "New sale" on the dashboard).</summary>
@@ -293,13 +477,20 @@ public static class Ui
             grid.Add(right, col + 1, 0);
         }
 
-        var row = new ListRow(grid);
-        if (onTap != null)
+        View content = grid;
+        if (!string.IsNullOrEmpty(r.Line2))
         {
-            var tap = new TapGestureRecognizer();
-            tap.Tapped += (_, _) => onTap();
-            row.GestureRecognizers.Add(tap);
+            var two = new VerticalStackLayout { Spacing = 2 };
+            two.Add(grid);
+            two.Add(new Label
+            {
+                Text = r.Line2, FontSize = 12, TextColor = Muted, MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation,
+                Margin = new Thickness(r.Dot != null ? 18 : 0, 0, 0, 0)
+            });
+            content = two;
         }
+        var row = new ListRow(content);
+        if (onTap != null) Clickable(row, () => { onTap(); return Task.CompletedTask; }, row.Box);
         return row;
     }
 
