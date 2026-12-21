@@ -1,5 +1,21 @@
 # Changelog
 
+## 21 Dec 2026
+
+### Tax Liability: arrear lists (approved plan)
+- **Import arrear list** (Tax Liability): reads a unit arrear list such as `Unit-5ST Arrear.xlsx` (Sheet1) as it is.
+  Each row becomes a **Sales Tax liability** of a taxpayer **already in the unit**, found by STRN (13 digits) or NTN (7–9 digits).
+  No taxpayers are added: rows whose taxpayer is not in the unit are skipped and listed in the preview.
+- Lost leading zeros are put back (12-digit STRNs); "194/2022 17-May-22" gives order no., tax year and order date;
+  Amount Recovered is saved as a payment; the total row at the bottom is not read.
+- Preview before saving: new liabilities, demand total, taxpayers not found, duplicate rows, problems, rows to check
+  (other name, balance that doesn't add up, annulled / void orders), corrected numbers; update or skip liabilities already in the unit.
+  Saved in one go and written in the audit log.
+- **Arrear template** saves `Documents\UMS Templates\Arrear list import template.xlsx` with the same columns and instructions.
+- Liability: new fields **Appellate status**, **Stayed** and **Recoverable / Disputed / Irrecoverable** (form and liability page).
+  The recovery stage is worked out from the remarks on import.
+- New report **Arrear list**: outstanding demands in the arrear list layout, with a total; PDF / Excel.
+
 ## 18 Dec 2026
 
 ### Taxpayers: businesses (STRN) and import from Excel (approved plan)

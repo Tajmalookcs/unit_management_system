@@ -64,13 +64,27 @@ Later, when the user says so: several PCs over the **LAN** sharing SQL Server Ex
 
 ### Tax Liability
 - Taxpayers are added here (same list as Record).
-- **Liability:** tax year, tax type, order no. and date, section, amount, recovery stage, remarks.
+- **Liability:** tax year, tax type, order no. and date, section, amount, recovery stage, remarks,
+  **appellate status**, **stayed** (yes / no), **Recoverable / Disputed / Irrecoverable** (added 21 Dec 2026 for the arrear lists).
 - **Payments:** CPR no. (unique in the unit), date, amount. **Balance** = amount − payments (worked out automatically); 0 or less = "Fully paid".
 - **Tax types:** Income Tax, Sales Tax, FED, Withholding, Other.
 - **Recovery stages:** Demand raised, Notice issued, Appeal pending, Stay granted, Attachment, Recovered, Written off.
 - **Tax Liability home:** total demand, paid, balance, outstanding count; + Liability, Taxpayers; search; filters
   (all / outstanding / fully paid, tax year, tax type, stage). **Liability page:** details, payments, + Payment.
 - Taxpayer form shows the taxpayer's liabilities and balance, with a Liabilities button. Unit tile shows outstanding balance.
+- **Arrear lists (21 Dec 2026):** the unit sales tax arrear lists (Unit-5ST / Unit-6ST Arrear, Sheet1) are imported with
+  **Import arrear list**; **Arrear template** gives an empty sheet with the same columns.
+  - Columns: S.No, Name, NTN/STRN, Tax Year/ONO (date), Demand Created, Appellate Status, Whether Stayed or not,
+    Amount Recovered, Outstanding Balance, Remarks, Zone, Unit, Recoverable / Disputed / Irrecoverable. Headers are matched
+    loosely (spaces, line breaks and case don't matter). The "Arrears" sheet is read, otherwise the first sheet.
+  - One row = one **Sales Tax** liability of a taxpayer **already in the unit** (no taxpayers are added). Found by the
+    13-digit STRN (the business; a 13-digit CNIC also matches) or the 7–9 digit NTN. A 12- (or 6-) digit number gets its lost leading 0 back.
+    Rows whose taxpayer is not found are skipped and listed, so the taxpayer can be added and the file imported again.
+  - "194/2022 17-May-22" → order no. 194/2022, tax year 2022, order date 17-May-2022 ("19/2025" has no date).
+  - Amount Recovered → one payment (CPR "Arrear list <order no.>"). Outstanding Balance is not saved, only checked.
+  - Recovery stage from the remarks: bank attached / sealing → Attachment; STR-16/17, demand notice, ONO, order in original →
+    Notice issued; remand / appeal pending → Appeal pending; stayed → Stay granted. "Annulled" / "void" remarks are shown to check.
+  - Same taxpayer and order no. already in the unit: update or skip (chosen in the preview). Same number and order on two rows: both skipped.
 
 ### DAK
 - **Numbering:** both registers use a plain running number, e.g. **1, 2 … 332** (was Unit-05-1 until 11 Dec 2026)
@@ -86,7 +100,8 @@ Later, when the user says so: several PCs over the **LAN** sharing SQL Server Ex
 PDF and Excel per app and unit; an office summary for the Admin. Officers see their units' reports; Clerks don't.
 - **DAK:** receipt register (date range), pending letters (days pending), despatch register (date range).
 - **Record:** files register (all / Misc. / Taxpayer), files out now (with whom, since, days out).
-- **Tax Liability:** liability register (tax year, type, stage; demand, paid, balance), outstanding by taxpayer, payments received (date range).
+- **Tax Liability:** liability register (tax year, type, stage; demand, paid, balance), **arrear list** (outstanding demands in the
+  layout of the unit arrear lists, largest first, with a total), outstanding by taxpayer, payments received (date range).
 - **Office summary (Admin):** per unit: letters received / pending / sent, files / out, taxpayers, demand / paid / balance.
 - Options → on-screen preview → **Save PDF** / **Save Excel** into `Documents\UMS Reports` (opens automatically). PDF has office,
   unit, title, period, printed by / when, page x of y, totals. Every saved report is in the audit log.

@@ -283,6 +283,15 @@ public static class RecoveryStages
         { "Demand raised", "Notice issued", "Appeal pending", "Stay granted", "Attachment", "Recovered", "Written off" };
 }
 
+/// <summary>How likely a liability is to be recovered (the last column of the arrear lists).</summary>
+public static class RecoverabilityTypes
+{
+    public const string Recoverable = "Recoverable";
+    public const string Disputed = "Disputed";
+    public const string Irrecoverable = "Irrecoverable";
+    public static readonly string[] All = { Recoverable, Disputed, Irrecoverable };
+}
+
 /// <summary>A tax demand against a taxpayer of the unit. Balance = Amount − payments (worked out, not stored).</summary>
 public class Liability : BaseEntity
 {
@@ -298,6 +307,12 @@ public class Liability : BaseEntity
     public decimal Amount { get; set; }
     public string Stage { get; set; } = "Demand raised";
     public string Remarks { get; set; } = string.Empty;
+    /// <summary>Appellate status as written in the arrear list, e.g. "Appeal pending before CIR(A)"; empty if none.</summary>
+    public string AppellateStatus { get; set; } = string.Empty;
+    /// <summary>Whether recovery of the demand is stayed (by a court, ATIR or CIR(A)).</summary>
+    public bool Stayed { get; set; }
+    /// <summary>Recoverable, Disputed or Irrecoverable (see <see cref="RecoverabilityTypes"/>); empty if not decided.</summary>
+    public string Recoverability { get; set; } = string.Empty;
 }
 
 /// <summary>A payment against a liability (CPR = computerised payment receipt).</summary>
