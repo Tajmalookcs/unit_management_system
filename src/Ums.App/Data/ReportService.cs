@@ -51,6 +51,7 @@ public static class ReportService
         new("rec-files", "Files register", "All files, or only Misc. / Taxpayer files.", UnitApps.Record, false, true, false, (u, o) => Files(u!.Value, o)),
         new("rec-out", "Files out now", "Files given out and not returned yet.", UnitApps.Record, false, false, false, (u, o) => FilesOut(u!.Value)),
         new("tax-liabilities", "Liability register", "Demand, paid and balance by tax year, type and stage.", UnitApps.TaxLiability, false, false, true, (u, o) => Liabilities(u!.Value, o)),
+        new("tax-arrears", "Arrear list", "Outstanding demands laid out like the unit arrear lists (S.No, Name, NTN/STRN, ONO, demand, recovered, balance, remarks).", UnitApps.TaxLiability, false, false, true, (u, o) => Arrears(u!.Value, o)),
         new("tax-outstanding", "Outstanding by taxpayer", "Balance still due from each taxpayer.", UnitApps.TaxLiability, false, false, false, (u, o) => Outstanding(u!.Value)),
         new("tax-payments", "Payments received", "Payments (CPR) in a date range.", UnitApps.TaxLiability, true, false, false, (u, o) => Payments(u!.Value, o)),
     };
@@ -208,6 +209,43 @@ public static class ReportService
         var t = TaxService.TotalsOf(rows);
         rep.Total = new object?[] { "Total", "", null, null, null, null, null, null, t.Demand, t.Paid, t.Balance };
         rep.Summary.Add($"{t.Count} liabilities · {t.Outstanding} outstanding");
+        return rep;
+    }
+
+    /// <summary>Outstanding liabilities in the layout of the unit arrear lists, largest balance first.</summary>
+    public static Report Arrears(Guid unitId, ReportOptions o)
+    {
+        var rows = TaxService.Rows(unitId, new TaxService.Query("", TaxService.Filters.Outstanding, o.Year, o.TaxType, o.Stage))
+            .OrderByDescending(r => r.Balance).ThenBy(r => r.TaxpayerName).ToList();
+        var businesses = RecordService.Businesses(unitId).ToDictionary(b => b.Id);
+        var filters = new[] { o.Year, o.TaxType, o.Stage }.Where(x => !x.StartsWith("All ")).ToList();
+        var rep = new Report
+        {
+            Title = "Arrear list", UnitName = UnitName(unitId),
+            Period = (filters.Count > 0 ? string.Join(" · ", filters) + " · " : "") + $"as on {DateTime.Today:dd-MM-yyyy}",
+            Columns =
+            {
+                new("S.No", 1, ColKind.Number), new("Name", 4.6), new("NTN/STRN", 2.8), new("Tax Year/ONO (date)", 2.8),
+                new("Demand Created", 2.4, ColKind.Money), new("Appellate Status", 2.4), new("Stayed", 1.2),
+                new("Amount Recovered", 2.4, ColKind.Money), new("Outstanding Balance", 2.4, ColKind.Money),
+                new("Remarks", 4.6), new("Recoverable / Disputed / Irrecoverable", 2.4)
+            }
+        };
+        int n = 0;
+        foreach (var r in rows)
+        {
+            var l = r.Liability;
+            var biz = l.BusinessId is Guid bid ? businesses.GetValueOrDefault(bid) : null;
+            var name = biz != null && biz.BusinessName.Length > 0 ? biz.BusinessName : r.TaxpayerName;
+            var number = biz?.Strn ?? (r.Taxpayer is Taxpayer t ? (t.Ntn.Length > 0 ? t.Ntn : t.Strn.Length > 0 ? t.Strn : t.Cnic) : "");
+            var order = l.OrderNo.Length > 0 ? l.OrderNo : l.TaxYear.ToString();
+            if (l.OrderDate is DateTime od) order += " " + od.ToString("dd-MMM-yy", System.Globalization.CultureInfo.InvariantCulture);
+            rep.Rows.Add(new object?[] { ++n, name, number, order, l.Amount, l.AppellateStatus.Length > 0 ? l.AppellateStatus : "-",
+                l.Stayed ? "Yes" : "No", r.Paid, r.Balance, l.Remarks, l.Recoverability });
+        }
+        var tot = TaxService.TotalsOf(rows);
+        rep.Total = new object?[] { null, "Total", null, null, tot.Demand, null, null, tot.Paid, tot.Balance, null, null };
+        rep.Summary.Add($"{tot.Count} outstanding demands · balance {TaxService.Money(tot.Balance)}");
         return rep;
     }
 

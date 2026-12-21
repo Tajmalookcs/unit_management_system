@@ -49,12 +49,18 @@ public class TaxLiabilityPage : BasePage
             Ui.Stat("Balance", TaxService.Money(all.Balance)),
             Ui.Stat("Outstanding", $"{all.Outstanding} of {all.Count}")));
 
-        var buttons = new HorizontalStackLayout { Spacing = 10 };
+        // Wraps onto a second line in a narrow window.
+        var buttons = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
         buttons.Add(Ui.Pill("+ Liability", async (_, _) => await Go(TaxForms.Liability(_unitId, null, _taxpayerId))));
         if (taxpayer == null)
+        {
             buttons.Add(Ui.Pill($"Taxpayers ({RecordService.TaxpayerCount(_unitId)})", async (_, _) => await Go(new TaxpayersPage(_unitId)), primary: false));
+            buttons.Add(Ui.Pill("Import arrear list", async (_, _) => await ImportArrears(), primary: false));
+            buttons.Add(Ui.Pill("Arrear template", async (_, _) => await ArrearTemplate(), primary: false));
+        }
         else
             buttons.Add(Ui.Pill("Taxpayer details", async (_, _) => await Go(new TaxpayerPage(_unitId, taxpayer.Id)), primary: false));
+        foreach (var b in buttons.Children.OfType<View>()) b.Margin = new Thickness(0, 0, 10, 8);
         Add(buttons);
 
         // Search and filters.
@@ -95,6 +101,39 @@ public class TaxLiabilityPage : BasePage
             Add(Ui.Row(new RowData(title, string.Join(" · ", sub), "",
                 r.FullyPaid ? "Fully paid" : $"Balance {TaxService.Money(r.Balance)}", !r.FullyPaid),
                 () => Go(new LiabilityPage(id))));
+        }
+    }
+
+    private async Task ArrearTemplate()
+    {
+        try
+        {
+            var path = ArrearImport.SaveTemplate();
+            await DisplayAlert("Arrear template", $"The template is saved in {path}. It will open now: fill the Arrears sheet, save it, then use Import arrear list. A unit arrear list with the same columns can also be imported as it is.", "OK");
+            await ReportService.Open(path);
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlert("Arrear template", $"Could not save the template: {ex.Message}", "OK");
+        }
+    }
+
+    private async Task ImportArrears()
+    {
+        try
+        {
+            var types = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
+            {
+                { DevicePlatform.WinUI, new[] { ".xlsx" } }
+            });
+            var picked = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Choose the arrear list", FileTypes = types });
+            if (picked == null) return;
+            var plan = ArrearImport.Check(_unitId, picked.FullPath);
+            await Go(new ArrearImportPage(_unitId, plan));
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlert("Import arrear list", ex.Message, "OK");
         }
     }
 
@@ -150,6 +189,9 @@ public class LiabilityPage : BasePage
         details.Add(Ui.Small(order));
         details.Add(Ui.Small($"Section: {(l.Section.Length > 0 ? l.Section : "—")}"));
         details.Add(Ui.Small($"Recovery stage: {l.Stage}"));
+        if (l.AppellateStatus.Length > 0) details.Add(Ui.Small($"Appellate status: {l.AppellateStatus}"));
+        details.Add(Ui.Small($"Stayed: {(l.Stayed ? "Yes" : "No")}"));
+        if (l.Recoverability.Length > 0) details.Add(Ui.Small($"Recoverable / disputed / irrecoverable: {l.Recoverability}"));
         if (l.Remarks.Length > 0) details.Add(Ui.Small($"Remarks: {l.Remarks}"));
         details.Add(Ui.Small($"Entered by {l.CreatedBy} on {l.CreatedAt.ToLocalTime():d MMM yyyy}"));
         Add(Ui.Card(details));
@@ -182,30 +224,20 @@ public class LiabilityPage : BasePage
 /// <summary>Add / edit forms for liabilities and payments.</summary>
 public static class TaxForms
 {
-    private const string NoBusiness = "— Taxpayer as a whole (no single STRN)";
+    private const string NotDecided = "— Not decided";
+    private static readonly string[] RecoverabilityChoices = new[] { NotDecided }.Concat(RecoverabilityTypes.All).ToArray();
 
     /// <param name="taxpayerId">Taxpayer to pick first (when added from a taxpayer's list).</param>
     public static Page Liability(Guid unitId, Liability? l, Guid? taxpayerId)
     {
         bool canEdit = l == null || Auth.CanEdit(l);
-        var taxpayers = RecordService.Taxpayers(unitId);
-        var items = taxpayers.Select(t => t.Numbers.Length > 0 ? $"{t.Name} · {t.Numbers}" : t.Name).ToList();
-        var pick = l?.TaxpayerId ?? taxpayerId;
-        int selected = pick is Guid id ? Math.Max(0, taxpayers.FindIndex(t => t.Id == id)) : 0;
-        // Business (STRN): optional, e.g. for sales tax; income tax is for the taxpayer as a whole.
-        var names = taxpayers.ToDictionary(t => t.Id, t => t.Name);
-        var businesses = RecordService.Businesses(unitId).Where(b => names.ContainsKey(b.TaxpayerId))
-            .OrderBy(b => names[b.TaxpayerId]).ThenBy(b => b.BusinessName).ToList();
-        var bizItems = new List<string> { NoBusiness };
-        bizItems.AddRange(businesses.Select(b => $"{b.Label} · {names[b.TaxpayerId]}"));
-        int bizSelected = l?.BusinessId is Guid lb ? businesses.FindIndex(b => b.Id == lb) + 1 : 0;
-
+        var taxpayer = new TaxpayerField(unitId, l?.TaxpayerId ?? taxpayerId);
+        bool none = RecordService.TaxpayerCount(unitId) == 0;
         return new FormPage(l == null ? "Add liability" : $"Liability {l.TaxType} {l.TaxYear}", f =>
         {
             if (!canEdit) f.Note("A Clerk can change only the entries they made. You can view this liability.");
-            if (taxpayers.Count == 0) f.Note("This unit has no taxpayers yet. Add the taxpayer first (Taxpayers button).");
-            f.Choice("taxpayer", "Taxpayer", items, selected);
-            if (businesses.Count > 0) f.Choice("business", "Business (STRN)", bizItems, Math.Max(0, bizSelected));
+            if (none) f.Note("This unit has no taxpayers yet. Add the taxpayer first (Taxpayers button).");
+            taxpayer.AddTo(f, "Taxpayer", "— Choose the taxpayer —", canClear: false, businessKey: "business", currentBusiness: l?.BusinessId);
             f.Number("year", "Tax year", DateTime.Today.Year.ToString());
             f.EntryFor("year")!.Text = (l?.TaxYear ?? DateTime.Today.Year).ToString();
             f.Choice("type", "Tax type", TaxTypes.All, l?.TaxType ?? TaxTypes.All[0]);
@@ -215,19 +247,21 @@ public static class TaxForms
             f.Text("section", "Section", "e.g. 122(1), 161, 11(2)", value: l?.Section);
             f.Text("amount", "Amount of demand (Rs)", "e.g. 250000", Keyboard.Numeric, l != null ? l.Amount.ToString("0.##") : null);
             f.Choice("stage", "Recovery stage", RecoveryStages.All, l?.Stage ?? RecoveryStages.All[0]);
+            f.Text("appellate", "Appellate status", "Optional, e.g. Appeal pending before CIR(A)", value: l?.AppellateStatus);
+            f.Switch("stayed", "Recovery stayed", l?.Stayed ?? false);
+            f.Choice("recoverability", "Recoverable / disputed / irrecoverable", RecoverabilityChoices,
+                l != null && l.Recoverability.Length > 0 ? l.Recoverability : NotDecided);
             f.Text("remarks", "Remarks", "Optional", value: l?.Remarks);
             if (l != null) f.Note($"Entered by {l.CreatedBy} on {l.CreatedAt.ToLocalTime():d MMM yyyy}.");
         }, l == null ? "Save liability" : "Save changes", f =>
         {
             if (!canEdit) return "A Clerk can change only the entries they made.";
-            var i = f.Index("taxpayer");
-            if (i < 0 || i >= taxpayers.Count) return "Please add or choose the taxpayer first.";
-            var bi = f.Index("business");
-            Guid? businessId = bi > 0 && bi <= businesses.Count ? businesses[bi - 1].Id : null;
+            if (taxpayer.TaxpayerId is not Guid chosen) return "Please choose the taxpayer (Choose button).";
             TaxService.SaveLiability(unitId, l?.Id, new TaxService.LiabilityInput(
-                taxpayers[i].Id, businessId, f.Get("year"), f.Get("type"), f.Get("orderno"),
+                chosen, taxpayer.BusinessId, f.Get("year"), f.Get("type"), f.Get("orderno"),
                 f.Get("hasdate") == "Yes" ? f.GetDate("orderdate") : null,
-                f.Get("section"), f.Get("amount"), f.Get("stage"), f.Get("remarks")));
+                f.Get("section"), f.Get("amount"), f.Get("stage"), f.Get("remarks"),
+                f.Get("appellate"), f.Get("stayed") == "Yes", f.Get("recoverability")));
             return null;
         }, l == null || !canEdit ? null : () => TaxService.DeleteLiability(l.Id));
     }

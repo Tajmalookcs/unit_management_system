@@ -126,7 +126,8 @@ public static class TaxService
     // ---------------------------------------------------------------- liabilities
 
     public record LiabilityInput(Guid TaxpayerId, Guid? BusinessId, string TaxYear, string TaxType, string OrderNo, DateTime? OrderDate,
-        string Section, string Amount, string Stage, string Remarks);
+        string Section, string Amount, string Stage, string Remarks,
+        string AppellateStatus = "", bool Stayed = false, string Recoverability = "");
 
     public static Guid SaveLiability(Guid unitId, Guid? id, LiabilityInput x)
     {
@@ -156,6 +157,9 @@ public static class TaxService
         row.Amount = amount;
         row.Stage = x.Stage.Trim().Length > 0 ? x.Stage.Trim() : RecoveryStages.All[0];
         row.Remarks = x.Remarks.Trim();
+        row.AppellateStatus = x.AppellateStatus.Trim();
+        row.Stayed = x.Stayed;
+        row.Recoverability = RecoverabilityTypes.All.Contains(x.Recoverability) ? x.Recoverability : "";
         db.SaveChanges();
         return row.Id;
     }
