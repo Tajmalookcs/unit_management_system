@@ -59,6 +59,29 @@ public static class SchemaUpgrade
                 Execute(conn, sql);
             }
         }
+
+        // 3. One-time data fixes (each runs once; a row in Settings records it).
+        FixTaxpayerAddresses(conn);
+    }
+
+    /// <summary>
+    /// The first taxpayer import saved the Address column only on the businesses: give each taxpayer with an empty
+    /// address the address of their first business. Runs once.
+    /// </summary>
+    private static void FixTaxpayerAddresses(DbConnection conn)
+    {
+        const string key = "Fix.TaxpayerAddressFromBusiness";
+        if (Query(conn, $"SELECT 1 FROM \"Settings\" WHERE \"Key\" = '{key}'").Count > 0) return;
+        const string firstAddress =
+            "SELECT b.\"Address\" FROM \"Businesses\" b WHERE b.\"TaxpayerId\" = \"Taxpayers\".\"Id\" AND b.\"IsDeleted\" = 0 AND b.\"Address\" <> '' ORDER BY b.\"CreatedAt\" LIMIT 1";
+        using var tx = conn.BeginTransaction();
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = $"UPDATE \"Taxpayers\" SET \"Address\" = ({firstAddress}) WHERE \"Address\" = '' AND \"IsDeleted\" = 0 AND EXISTS ({firstAddress})";
+        var filled = cmd.ExecuteNonQuery();
+        cmd.CommandText = $"INSERT INTO \"Settings\" (\"Key\", \"Value\", \"UpdatedAt\") VALUES ('{key}', '{filled} filled', '{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}')";
+        cmd.ExecuteNonQuery();
+        tx.Commit();
     }
 
     private static string DefaultFor(Type clr, string sqlType)

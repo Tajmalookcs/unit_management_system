@@ -99,23 +99,68 @@ public abstract class BasePage : ContentPage
 
     protected abstract void Build();
 
+    // ---- Back (top bar button and the Esc key)
+    private bool _goingBack;
+
+    /// <summary>True when Back has somewhere to go: a pushed screen, or a menu screen other than the dashboard.</summary>
+    protected bool CanGoBack => Navigation.NavigationStack.Count > 1 || !AppShell.IsHome;
+
+    /// <summary>Goes back one step (the Back button and the Esc key). Forms override it to warn about unsaved changes.</summary>
+    public async Task GoBack()
+    {
+        if (_goingBack) return;
+        _goingBack = true;
+        try { await OnBack(); }
+        catch (Exception ex) { Log.Error($"Back from {GetType().Name}", ex); }
+        finally { _goingBack = false; }
+    }
+
+    protected virtual Task OnBack() => DefaultBack();
+
+    /// <summary>Pops a pushed screen; on a menu screen opens the dashboard.</summary>
+    protected async Task DefaultBack()
+    {
+        if (Navigation.NavigationStack.Count > 1) await Navigation.PopAsync();
+        else if (!AppShell.IsHome && Shell.Current is AppShell shell) await shell.OpenHomeAsync();
+    }
+
+#if WINDOWS
+    private bool _escAdded;
+
+    /// <summary>On the PC the Esc key works like the Back button.</summary>
+    protected override void OnHandlerChanged()
+    {
+        base.OnHandlerChanged();
+        if (_escAdded || Handler?.PlatformView is not global::Microsoft.UI.Xaml.UIElement el) return;
+        _escAdded = true;
+        var esc = new global::Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = global::Windows.System.VirtualKey.Escape };
+        esc.Invoked += async (_, e) =>
+        {
+            if (Shell.Current?.CurrentPage != this) return; // only the screen on top
+            e.Handled = true;
+            await GoBack();
+        };
+        el.KeyboardAccelerators.Add(esc);
+        el.KeyboardAcceleratorPlacementMode = global::Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
+    }
+#endif
+
     // ---- Pill top bar: ← · office › page · user initials
     private View TopBar()
     {
-        bool canGoBack = Navigation.NavigationStack.Count > 1;
+        bool canGoBack = CanGoBack;
         var g = new Grid { ColumnSpacing = 10, Padding = new Thickness(8, 6, 8, 6) };
         g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
         g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
         g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
 
-        // Left button: back on pushed screens; on the phone the menu button otherwise.
-        View? left = null;
-        if (canGoBack)
-            left = RoundButton(Ui.Glyph.Back, async () => await Navigation.PopAsync());
-        else if (!Ui.IsDesktop)
-            left = RoundButton(Ui.Glyph.Menu, () => { Shell.Current.FlyoutIsPresented = true; return Task.CompletedTask; });
-        if (left != null) g.Add(left, 0, 0);
+        // Left: on the phone the menu button; then "‹ Back" on every screen except the dashboard (Esc does the same on the PC).
+        var left = new HorizontalStackLayout { Spacing = 8, VerticalOptions = LayoutOptions.Center };
+        if (!Ui.IsDesktop && Navigation.NavigationStack.Count <= 1)
+            left.Add(RoundButton(Ui.Glyph.Menu, () => { Shell.Current.FlyoutIsPresented = true; return Task.CompletedTask; }));
+        if (canGoBack) left.Add(BackPill());
+        if (left.Count > 0) g.Add(left, 0, 0);
 
         // Breadcrumb
         var crumb = new HorizontalStackLayout { Spacing = 8, VerticalOptions = LayoutOptions.Center };
@@ -156,6 +201,23 @@ public abstract class BasePage : ContentPage
         };
     }
 
+    private View BackPill()
+    {
+        var row = new HorizontalStackLayout { Spacing = 4, VerticalOptions = LayoutOptions.Center };
+        row.Add(Ui.Icon(Ui.Glyph.Back, 17));
+        row.Add(new Label { Text = "Back", FontSize = 14, FontFamily = Ui.FontStrong, TextColor = Ui.Ink, VerticalOptions = LayoutOptions.Center });
+        var b = new Border
+        {
+            HeightRequest = 36, Padding = new Thickness(10, 0, 14, 0), StrokeThickness = 0,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 18 },
+            BackgroundColor = Color.FromRgba(255, 255, 255, 0.6),
+            Content = row
+        };
+        ToolTipProperties.SetText(b, "Back (Esc)");
+        Tap(b, GoBack);
+        return b;
+    }
+
     private static View RoundButton(string glyph, Func<Task> onTap)
     {
         var b = new Border
@@ -169,12 +231,7 @@ public abstract class BasePage : ContentPage
         return b;
     }
 
-    private static void Tap(View v, Func<Task> onTap)
-    {
-        var t = new TapGestureRecognizer();
-        t.Tapped += async (_, _) => await onTap();
-        v.GestureRecognizers.Add(t);
-    }
+    private static void Tap(View v, Func<Task> onTap) => Ui.Clickable(v, onTap, spinner: false);
 
     private static string UserInitials
     {
@@ -326,6 +383,47 @@ public class FormPage : BasePage
     /// <summary>True: pressing Enter in any text box saves, like the Save button.</summary>
     public bool EnterSaves { get; init; }
 
+    /// <summary>True: every box is locked and there is no Save or Delete, only Close (e.g. a despatch no. already saved).</summary>
+    public bool Locked { get; init; }
+
+    /// <summary>Show a Close button next to Save (default). Close warns first when something was typed or changed.</summary>
+    public bool CloseButton { get; init; } = true;
+
+    private string _startState = "";
+    private bool _changedByCode;
+
+    /// <summary>Call when a custom field (e.g. a taxpayer box) changed, so Close warns about unsaved changes.</summary>
+    public void MarkChanged() => _changedByCode = true;
+
+    /// <summary>All values in the form as one text, to see whether anything changed.</summary>
+    private string State()
+    {
+        var parts = new List<string>();
+        foreach (var (k, v) in _inputs.OrderBy(x => x.Key))
+        {
+            parts.Add(k + "=" + v switch
+            {
+                Entry e => e.Text ?? "",
+                Picker p => p.SelectedIndex.ToString(),
+                DatePicker d => ((object?)d.Date)?.ToString() ?? "",
+                _ => ""
+            });
+        }
+        foreach (var (k, boxes) in _checks.OrderBy(x => x.Key)) parts.Add(k + "=" + string.Join(",", boxes.Select(b => b.IsChecked)));
+        foreach (var (k, f) in _files.OrderBy(x => x.Key)) parts.Add(k + "=" + f);
+        return string.Join("\n", parts);
+    }
+
+    /// <summary>Back and Esc on a form work like Close: they warn about unsaved changes.</summary>
+    protected override Task OnBack() => CloseForm();
+
+    private async Task CloseForm()
+    {
+        if ((_changedByCode || State() != _startState) &&
+            !await DisplayAlert(Title, "You have unsaved changes. Close without saving?", "Close", "Keep editing")) return;
+        await DefaultBack();
+    }
+
     /// <summary>Runs after a successful save instead of the "Saved." message and going back (optional).</summary>
     public Func<FormPage, Task>? AfterSave { get; init; }
 
@@ -338,13 +436,81 @@ public class FormPage : BasePage
         _inputs[key] = e;
         if (trailing == null)
         {
-            Add(Ui.Field(label, e));
+            AddField(key, Ui.Field(label, e));
             return;
         }
         var row = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }, ColumnSpacing = 8 };
         row.Add(e, 0, 0);
         row.Add(trailing, 1, 0);
-        Add(Ui.Field(label, row));
+        AddField(key, Ui.Field(label, row));
+    }
+
+    private readonly Dictionary<string, View> _views = new();
+
+    /// <summary>Adds a field's whole box (label + input) and remembers it by key, so it can be hidden (<see cref="ShowWhen"/>).</summary>
+    public void AddField(string key, View view)
+    {
+        _views[key] = view;
+        Add(view);
+    }
+
+    /// <summary>
+    /// Puts the fields <paramref name="keys"/> (already added, one after another) side by side on one line.
+    /// The line hides itself when all its fields are hidden (<see cref="ShowWhen"/>).
+    /// </summary>
+    public void SameLine(params string[] keys)
+    {
+        var views = keys.Select(k => _views.TryGetValue(k, out var v) ? v : null).OfType<View>().ToList();
+        if (views.Count < 2) return;
+        var index = Stack.Children.IndexOf(views[0]);
+        if (index < 0) return;
+        foreach (var v in views) Stack.Children.Remove(v);
+        var line = new Grid { ColumnSpacing = 10 };
+        for (int c = 0; c < views.Count; c++)
+        {
+            // A hidden box gives its room to the others on the line.
+            var col = new ColumnDefinition(views[c].IsVisible ? GridLength.Star : new GridLength(0));
+            line.ColumnDefinitions.Add(col);
+            line.Add(views[c], c, 0);
+            var view = views[c];
+            view.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(IsVisible)) return;
+                col.Width = view.IsVisible ? GridLength.Star : new GridLength(0);
+                line.IsVisible = views.Any(x => x.IsVisible);
+            };
+        }
+        line.IsVisible = views.Any(x => x.IsVisible);
+        Stack.Children.Insert(index, line);
+    }
+
+    /// <summary>Adds any view to the form (e.g. a custom field).</summary>
+    public void AddView(View view) => Add(view);
+
+    /// <summary>
+    /// Shows the fields <paramref name="keys"/> only while the Choice <paramref name="choiceKey"/> meets <paramref name="when"/>.
+    /// Call after those fields are added.
+    /// </summary>
+    public void ShowWhen(string choiceKey, Func<string, bool> when, params string[] keys)
+    {
+        if (!_inputs.TryGetValue(choiceKey, out var v) || v is not Picker p) return;
+        void Apply()
+        {
+            var show = when(p.SelectedItem as string ?? "");
+            foreach (var k in keys)
+                if (_views.TryGetValue(k, out var view)) view.IsVisible = show;
+        }
+        p.SelectedIndexChanged += (_, _) => Apply();
+        Apply();
+    }
+
+    /// <summary>Replaces the items of a Choice (e.g. after another field changed).</summary>
+    public void SetChoices(string key, IEnumerable<string> items, int selected = 0)
+    {
+        if (!_inputs.TryGetValue(key, out var v) || v is not Picker p) return;
+        p.Items.Clear();
+        foreach (var i in items) p.Items.Add(i);
+        p.SelectedIndex = p.Items.Count > 0 ? Math.Clamp(selected, 0, p.Items.Count - 1) : -1;
     }
 
     /// <summary>The text box for a field (to fill it from code, e.g. after a camera scan).</summary>
@@ -367,7 +533,7 @@ public class FormPage : BasePage
         p.Items.Add("No");
         p.SelectedIndex = value ? 0 : 1;
         _inputs[key] = p;
-        Add(Ui.Field(label, p));
+        AddField(key, Ui.Field(label, p));
     }
 
     public void Choice(string key, string label, IEnumerable<string> items, string? selected) =>
@@ -379,7 +545,7 @@ public class FormPage : BasePage
         foreach (var i in items) p.Items.Add(i);
         if (p.Items.Count > 0) p.SelectedIndex = Math.Min(selected, p.Items.Count - 1);
         _inputs[key] = p;
-        Add(Ui.Field(label, p));
+        AddField(key, Ui.Field(label, p));
     }
 
     public void Note(string text) => Add(Ui.Small(text));
@@ -405,20 +571,55 @@ public class FormPage : BasePage
     public bool Confirmed { get; private set; }
 
     /// <summary>A date box.</summary>
+    private readonly Dictionary<string, string> _dateLabels = new();
+
+    /// <summary>
+    /// A date box: type the date day first (18-12-2026, 18/12/26, 181226, 18-12, 18) or pick it with the calendar button.
+    /// It is shown as 18-Dec-2026 once the box is left.
+    /// </summary>
     public void Date(string key, string label, DateTime? value = null)
     {
-        var d = new DatePicker { Format = "dd MMM yyyy", TextColor = Ui.Ink, FontSize = 14, BackgroundColor = Colors.Transparent };
-        d.Date = value ?? DateTime.Today;
-        _inputs[key] = d;
-        Add(Ui.Field(label, d));
+        var e = Ui.Input("Day-month-year, e.g. 18-12-2026");
+        e.Text = DateText.Show(value ?? DateTime.Today);
+        if (EnterSaves) e.Completed += async (_, _) => await Save();
+        var calendar = new DatePicker
+        {
+            Format = " ", WidthRequest = 46, BackgroundColor = Colors.Transparent, TextColor = Ui.Ink,
+            Date = value ?? DateTime.Today, VerticalOptions = LayoutOptions.Center
+        };
+        bool syncing = false;
+        calendar.DateSelected += (_, a) =>
+        {
+            if (syncing) return;
+            object? picked = a.NewDate; // works whether the platform's date is nullable or not
+            if (picked is DateTime dt) e.Text = DateText.Show(dt);
+        };
+        e.Unfocused += (_, _) =>
+        {
+            if (DateText.TryParse(e.Text, out var dt))
+            {
+                e.Text = DateText.Show(dt);
+                syncing = true;
+                calendar.Date = dt;
+                syncing = false;
+            }
+        };
+        _inputs[key] = e;
+        _dateLabels[key] = label;
+        var row = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }, ColumnSpacing = 4 };
+        row.Add(e, 0, 0);
+        row.Add(calendar, 1, 0);
+        AddField(key, Ui.Field(label, row));
     }
 
+    /// <summary>The date in a date box. Throws (with the box's name) when what was typed is not a date.</summary>
     public DateTime GetDate(string key)
     {
-        if (_inputs.TryGetValue(key, out var v) && v is DatePicker d)
+        if (_inputs.TryGetValue(key, out var v) && v is Entry e)
         {
-            object? date = d.Date; // works whether the platform's Date is nullable or not
-            if (date is DateTime dt) return dt.Date;
+            if (DateText.TryParse(e.Text, out var dt)) return dt;
+            var label = _dateLabels.TryGetValue(key, out var l) ? l : "The date";
+            throw new InvalidOperationException($"{label} is not a valid date. Type it day-month-year, e.g. 18-12-2026.");
         }
         return DateTime.Today;
     }
@@ -492,7 +693,7 @@ public class FormPage : BasePage
         var row = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }, ColumnSpacing = 8 };
         row.Add(shown, 0, 0);
         row.Add(choose, 1, 0);
-        Add(Ui.Field(label, row));
+        AddField(key, Ui.Field(label, row));
     }
 
     /// <summary>Full path of the file chosen in an <see cref="Attach"/> box ("" = nothing new chosen).</summary>
@@ -501,10 +702,34 @@ public class FormPage : BasePage
     protected override void Build()
     {
         _inputs.Clear();
+        _views.Clear();
+        _dateLabels.Clear();
         _checks.Clear();
         Add(Ui.H1(Title));
         _fields(this);
-        Add(Ui.Primary(_saveText, async (_, _) => await Save()));
+        if (Locked)
+        {
+            foreach (var v in _views.Values) v.IsEnabled = false;
+            foreach (var v in _inputs.Values) v.IsEnabled = false;
+            Add(Ui.Secondary("Close", async (_, _) => await CloseForm()));
+            if (_extra is { } open)
+                Add(Ui.Secondary(open.Text, async (_, _) =>
+                {
+                    try { await open.Run(); }
+                    catch (Exception ex) { await DisplayAlert(Title, ex.Message, "OK"); }
+                }));
+            return;
+        }
+        var save = Ui.Primary(_saveText, async (_, _) => await Save());
+        _saveButton = save;
+        if (CloseButton)
+        {
+            var line = new Grid { ColumnSpacing = 10, ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) } };
+            line.Add(save, 0, 0);
+            line.Add(Ui.Secondary("Close", async (_, _) => await CloseForm()), 1, 0);
+            Add(line);
+        }
+        else Add(save);
         if (_extra is { } extra)
         {
             Add(Ui.Secondary(extra.Text, async (_, _) =>
@@ -528,6 +753,24 @@ public class FormPage : BasePage
     }
 
     private bool _saving;
+    private Button? _saveButton;
+
+    /// <summary>Runs the save check with "Please wait…" on the Save button (also when saved with Enter).</summary>
+    private async Task<string?> RunSave()
+    {
+        string? error = null;
+        Exception? thrown = null;
+        Task Work()
+        {
+            try { error = _onSave(this); }
+            catch (Exception ex) { thrown = ex; }
+            return Task.CompletedTask;
+        }
+        if (_saveButton is { IsEnabled: true }) await Ui.WhileBusy(_saveButton, Work);
+        else await Work();
+        if (thrown != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(thrown).Throw();
+        return error;
+    }
 
     private async Task Save()
     {
@@ -536,13 +779,13 @@ public class FormPage : BasePage
         try
         {
             string? error;
-            try { error = _onSave(this); }
+            try { error = await RunSave(); }
             catch (NeedsConfirmation c)
             {
                 // e.g. "This CNIC is already used by ...": the user decides whether to save anyway.
                 if (!await DisplayAlert(Title, c.Message, "Save anyway", "Cancel")) return;
                 Confirmed = true;
-                try { error = _onSave(this); }
+                try { error = await RunSave(); }
                 catch (Exception ex) { error = ex.Message; }
                 finally { Confirmed = false; }
             }
@@ -579,8 +822,92 @@ public class FormPage : BasePage
         if (_built) return;
         _built = true;
         base.OnAppearing();
+        _startState = State();
         if (FocusKey != null && EntryFor(FocusKey) is Entry first)
-            Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(250), () => first.Focus());
+            Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(250), () =>
+            {
+                first.Focus();
+                // A suggested value (e.g. the next despatch no.) is selected, so typing replaces it.
+                if (!string.IsNullOrEmpty(first.Text))
+                {
+                    first.CursorPosition = 0;
+                    first.SelectionLength = first.Text.Length;
+                }
+            });
+    }
+}
+
+/// <summary>Dates and months typed by the user, day first (Pakistan style), and how they are shown.</summary>
+public static class DateText
+{
+    private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+    private static readonly string[] MonthNames = { "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec" };
+
+    public static string Show(DateTime d) => d.ToString("dd-MMM-yyyy", Inv);
+    public static string ShowMonth(DateTime d) => d.ToString("MMM-yyyy", Inv);
+
+    private static string[] Parts(string? text) =>
+        (text ?? "").Trim().Split(new[] { '-', '/', '.', ' ', ',' }, StringSplitOptions.RemoveEmptyEntries);
+
+    private static int Month(string s)
+    {
+        if (int.TryParse(s, out var m)) return m;
+        var t = s.ToLowerInvariant();
+        return t.Length >= 3 ? Array.IndexOf(MonthNames, t[..3]) + 1 : 0;
+    }
+
+    private static int Year(string s) =>
+        int.TryParse(s, out var y) ? (s.Length <= 2 ? 2000 + y : y) : 0;
+
+    /// <summary>18-12-2026, 18/12/26, 18.12.2026, 18 Dec 2026, 181226, 18122026, 18-12 (this year), 18 (this month).</summary>
+    public static bool TryParse(string? text, out DateTime date)
+    {
+        date = default;
+        var p = Parts(text);
+        var today = DateTime.Today;
+        int d, m, y;
+        if (p.Length == 1 && p[0].All(char.IsDigit))
+        {
+            var s = p[0];
+            if (s.Length <= 2) (d, m, y) = (int.Parse(s), today.Month, today.Year);
+            else if (s.Length == 4) (d, m, y) = (int.Parse(s[..2]), int.Parse(s[2..]), today.Year);
+            else if (s.Length == 6) (d, m, y) = (int.Parse(s[..2]), int.Parse(s[2..4]), 2000 + int.Parse(s[4..]));
+            else if (s.Length == 8) (d, m, y) = (int.Parse(s[..2]), int.Parse(s[2..4]), int.Parse(s[4..]));
+            else return false;
+        }
+        else if (p.Length == 2) (d, m, y) = (int.TryParse(p[0], out var dd) ? dd : 0, Month(p[1]), today.Year);
+        else if (p.Length == 3) (d, m, y) = (int.TryParse(p[0], out var dd) ? dd : 0, Month(p[1]), Year(p[2]));
+        else return false;
+        if (y < 1950 || y > 2100 || m < 1 || m > 12 || d < 1 || d > DateTime.DaysInMonth(y, m)) return false;
+        date = new DateTime(y, m, d);
+        return true;
+    }
+
+    /// <summary>A month and year: 07/2025, 7-2025, 7/25, 072025, 0725, Jul-2025, July 2025. Gives the 1st of that month.</summary>
+    public static bool TryParseMonth(string? text, out DateTime month)
+    {
+        month = default;
+        var p = Parts(text);
+        int m, y;
+        if (p.Length == 1 && p[0].All(char.IsDigit))
+        {
+            var s = p[0];
+            if (s.Length == 6) (m, y) = (int.Parse(s[..2]), int.Parse(s[2..]));
+            else if (s.Length == 4) (m, y) = (int.Parse(s[..2]), 2000 + int.Parse(s[2..]));
+            else return false;
+        }
+        else if (p.Length == 1)
+        {
+            // "Jul2025"
+            var s = p[0];
+            var letters = new string(s.TakeWhile(char.IsLetter).ToArray());
+            (m, y) = (Month(letters), Year(s[letters.Length..]));
+        }
+        else if (p.Length == 2) (m, y) = (Month(p[0]), Year(p[1]));
+        else return false;
+        if (y < 1950 || y > 2100 || m < 1 || m > 12) return false;
+        month = new DateTime(y, m, 1);
+        return true;
     }
 }
 

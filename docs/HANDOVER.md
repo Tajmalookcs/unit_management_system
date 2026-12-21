@@ -33,7 +33,7 @@ src/Ums.App/
           ReportService (report list + builders, save), ReportExport (PDF via MigraDoc, Excel via ClosedXML), Log
   Pages/  Common (BasePage, FormPage, ListPage, HubPage), LoginPage (+ first-run setup),
           UnitPages (Dashboard, UnitPage = unit dashboard with app tiles, AppPage, UnitsPage), ChooseUnitPage, UsersPage,
-          RecordPages (TaxpayersPage, TaxpayerPage, RecordPage, FilePage, forms), TaxpayerImportPage (import preview), DakPages (DakPage, ReceiptPage, forms),
+          RecordPages (TaxpayersPage, TaxpayerPage, RecordPage, FilePage, forms), TaxpayerImportPage (import preview), TaxpayerPicker (search to choose a taxpayer), NoticePages (show cause notices / reminders), DakPages (DakPage, ReceiptPage, forms),
           TaxPages (TaxLiabilityPage, LiabilityPage, forms),
           ReportPages (ReportsPage, ReportPage with preview / Save PDF / Save Excel), SystemPages (Settings, Audit Log, Backup)
   Login flow: LoginPage.StartPage() — Admin → office shell; 1 unit → unit shell; several/none → ChooseUnitPage

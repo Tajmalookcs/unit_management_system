@@ -250,12 +250,64 @@ public class DakReceipt : BaseEntity
     public string Remarks { get; set; } = string.Empty;
     /// <summary>Scanned copy, stored in the app's "scans" folder (file name only).</summary>
     public string ScanFile { get; set; } = string.Empty;
+    /// <summary>The file (Record) this paper is put in; null = pending to file.</summary>
+    public Guid? FileId { get; set; }
+}
+
+/// <summary>A DAK paper is a receipt or a despatch (letter, show cause notice or reminder).</summary>
+public static class PaperTypes
+{
+    public const string Receipt = "Receipt";
+    public const string Despatch = "Despatch";
+}
+
+/// <summary>A DAK paper put into a file, or moved from one file to another (the paper's file history).</summary>
+public class PaperMove : BaseEntity
+{
+    public Guid UnitId { get; set; }
+    public string PaperType { get; set; } = PaperTypes.Despatch;
+    public Guid PaperId { get; set; }
+    /// <summary>Null = the paper was not in any file before.</summary>
+    public Guid? FromFileId { get; set; }
+    /// <summary>Null = taken out of its file (pending to file again).</summary>
+    public Guid? ToFileId { get; set; }
+    public DateTime MovedOn { get; set; } = DateTime.Today;
+}
+
+/// <summary>What a despatch is: an ordinary letter, a show cause notice to a taxpayer, or a reminder of a notice.</summary>
+public static class DespatchKinds
+{
+    public const string Letter = "Letter";
+    public const string Notice = "Show cause notice";
+    public const string Reminder = "Reminder";
+    public static readonly string[] All = { Letter, Notice, Reminder };
+    public static bool IsNotice(string kind) => kind is Notice or Reminder;
+}
+
+/// <summary>The law a show cause notice is issued under.</summary>
+public static class NoticeLaws
+{
+    public const string SalesTax = "Sales Tax Act, 1990";
+    public const string IncomeTax = "Income Tax Ordinance, 2001";
+    public static readonly string[] All = { SalesTax, IncomeTax };
+}
+
+/// <summary>Where a show cause notice stands. Overdue = Open and the (latest) compliance date has passed.</summary>
+public static class NoticeStatuses
+{
+    public const string Open = "Open";
+    public const string Replied = "Replied";
+    public const string OrderPassed = "Order passed";
+    public const string Closed = "Closed";
+    public static readonly string[] All = { Open, Replied, OrderPassed, Closed };
 }
 
 /// <summary>A letter sent by a unit. Despatch no. is a plain number like 332, counting from 1 every 1 January.</summary>
 public class DakDespatch : BaseEntity
 {
     public Guid UnitId { get; set; }
+    /// <summary>The file (Record) this paper is put in; null = pending to file.</summary>
+    public Guid? FileId { get; set; }
     public int Year { get; set; }
     public int Seq { get; set; }
     public string DespatchNo { get; set; } = string.Empty;
@@ -268,6 +320,29 @@ public class DakDespatch : BaseEntity
     public Guid? ReceiptId { get; set; }
     public string Remarks { get; set; } = string.Empty;
     public string ScanFile { get; set; } = string.Empty;
+
+    // ---- Show cause notice / reminder (empty for a Letter)
+
+    /// <summary>Letter, Show cause notice or Reminder (see <see cref="DespatchKinds"/>).</summary>
+    public string Kind { get; set; } = DespatchKinds.Letter;
+    /// <summary>Notice / reminder number, typed by hand.</summary>
+    public string NoticeNo { get; set; } = string.Empty;
+    /// <summary>The taxpayer's business (STRN) the notice is about (optional).</summary>
+    public Guid? BusinessId { get; set; }
+    /// <summary>Section of law, e.g. 11(2), 25.</summary>
+    public string Section { get; set; } = string.Empty;
+    /// <summary>The law of the section: Sales Tax Act, 1990 or Income Tax Ordinance, 2001 (see <see cref="NoticeLaws"/>).</summary>
+    public string Law { get; set; } = string.Empty;
+    /// <summary>Tax period, e.g. Jul-2023 to Jun-2024.</summary>
+    public string TaxPeriod { get; set; } = string.Empty;
+    /// <summary>Date by which the taxpayer must reply / comply.</summary>
+    public DateTime? ComplianceDate { get; set; }
+    /// <summary>Amount involved (optional, 0 = not given).</summary>
+    public decimal Amount { get; set; }
+    /// <summary>A reminder: the show cause notice it reminds.</summary>
+    public Guid? NoticeId { get; set; }
+    /// <summary>A show cause notice: Open, Replied, Order passed or Closed (see <see cref="NoticeStatuses"/>).</summary>
+    public string NoticeStatus { get; set; } = string.Empty;
 }
 
 // ---------------------------------------------------------------- Tax Liability

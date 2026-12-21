@@ -49,7 +49,7 @@ public static class TaxpayerImportCore
         new[] { ColBusinessName, "Optional", "Name of the business of this STRN.", "PEACE BUILDERS" },
         new[] { ColCellNo, "Optional", "Mobile number.", "00923018655816" },
         new[] { ColActivity, "Optional", "Principal activity of the business.", "Other service activities/SERVICES/CONTRACTOR" },
-        new[] { ColAddress, "Optional", "Address of the business.", "H.NO.55, IDEAL TOWN, SARGODHA ROAD, Faisalabad" },
+        new[] { ColAddress, "Optional", "Address of the business (also saved as the taxpayer's address when that is empty).", "H.NO.55, IDEAL TOWN, SARGODHA ROAD, Faisalabad" },
         new[] { ColZone, "Not read", "May be left in the sheet; not used.", "02" },
         new[] { ColUnit, "Not read", "May be left in the sheet; not used. Rows go into the unit you import from.", "05" },
     };
@@ -394,13 +394,15 @@ public static class TaxpayerImportCore
         foreach (var g in plan.Lines.GroupBy(l => l.Key))
         {
             var first = g.First();
+            // The taxpayer's address: the first address in their rows (each business keeps its own too).
+            var address = g.Select(x => x.Address).FirstOrDefault(a => a.Length > 0) ?? "";
             var t = Match(byNtn, byCnic, first);
             if (t == null)
             {
                 t = new Taxpayer
                 {
                     UnitId = unitId, Ntn = first.Ntn, Cnic = first.Cnic, Name = first.Name, Category = first.Category,
-                    CellNo = first.CellNo, Address = first.Strn.Length == 0 ? first.Address : ""
+                    CellNo = first.CellNo, Address = address
                 };
                 db.Taxpayers.Add(t);
                 if (t.Ntn.Length > 0) byNtn[t.Ntn] = t;
@@ -419,7 +421,8 @@ public static class TaxpayerImportCore
                     Fill(ref changed, () => tp.Cnic, v => tp.Cnic = v, first.Cnic);
                     Fill(ref changed, () => tp.Category, v => tp.Category = v, first.Category);
                     Fill(ref changed, () => tp.CellNo, v => tp.CellNo = v, first.CellNo);
-                    if (first.Strn.Length == 0) Fill(ref changed, () => tp.Address, v => tp.Address = v, first.Address);
+                    // Fill an empty address only: one typed in the app is kept.
+                    if (tp.Address.Length == 0) Fill(ref changed, () => tp.Address, v => tp.Address = v, address);
                     if (changed) tUpdated++;
                 }
             }

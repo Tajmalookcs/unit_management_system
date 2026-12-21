@@ -78,14 +78,10 @@ public class UnitPage : BasePage
         Add(Ui.H2("Apps"));
         var apps = UnitApps.Of(unit);
         if (apps.Count == 0)
-        {
             Add(Ui.Small(Auth.IsAdmin ? "No apps are ticked for this unit. Tick them in Manage Units." : "No apps are switched on for this unit yet. Ask the Admin."));
-        }
-        else
-        {
-            var tiles = apps.Select(app => AppTile(unit, app)).ToArray();
-            Add(Ui.Columns(Ui.IsDesktop ? 3 : 1, tiles));
-        }
+        // Taxpayers is in every unit: the apps all use the same taxpayers.
+        var tiles = apps.Select(app => AppTile(unit, app)).Append(TaxpayersTile(unit)).ToArray();
+        Add(Ui.Columns(Ui.IsDesktop ? 3 : 1, tiles));
 
         Add(Ui.H2("Staff"));
         var staff = OfficeService.UnitStaff(unit.Id);
@@ -93,6 +89,28 @@ public class UnitPage : BasePage
         foreach (var s in staff)
             Add(Ui.Row(new RowData(s.DisplayName, s.Designation.Length > 0 ? s.Designation : "@" + s.Username, "",
                 s.IsActive ? s.Role : "Switched off", !s.IsActive)));
+    }
+
+    /// <summary>The Taxpayers tile: the unit's taxpayers list (search, add, import from Excel).</summary>
+    private View TaxpayersTile(Unit unit)
+    {
+        var box = new VerticalStackLayout { Spacing = 6 };
+        var top = new HorizontalStackLayout { Spacing = 10 };
+        top.Add(Ui.Icon(Ui.Glyph.Users, 22, Ui.AppBlue));
+        top.Add(new Label { Text = "Taxpayers", FontSize = 17, FontFamily = Ui.FontStrong, TextColor = Ui.Ink, VerticalOptions = LayoutOptions.Center });
+        box.Add(top);
+        box.Add(Ui.Small("Taxpayers and their businesses (STRNs): search, add, import from Excel."));
+        var counts = $"{RecordService.TaxpayerCount(unit.Id):N0} taxpayers · {RecordService.BusinessCount(unit.Id):N0} STRNs";
+        if (UnitApps.Of(unit).Contains(UnitApps.Dak) && DakService.OverdueCount(unit.Id) is var overdue and > 0)
+            counts += $" · {overdue} overdue notices";
+        box.Add(new Label { Text = counts, FontSize = 13, FontFamily = Ui.FontStrong, TextColor = Ui.Ink });
+        var card = Ui.Card(box, null, 16);
+        Ui.Clickable(card, async () =>
+        {
+            if (!Auth.IsAdmin && Shell.Current is AppShell shell) await shell.OpenAsync(AppShell.TaxpayersRoute(unit));
+            else await Go(new TaxpayersPage(unit.Id));
+        });
+        return card;
     }
 
     /// <summary>A tile that opens one of the unit's apps.</summary>
@@ -113,14 +131,12 @@ public class UnitPage : BasePage
         };
         if (counts.Length > 0) box.Add(new Label { Text = counts, FontSize = 13, FontFamily = Ui.FontStrong, TextColor = Ui.Ink });
         var card = Ui.Card(box, null, 16);
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) =>
+        Ui.Clickable(card, async () =>
         {
             // Officers and clerks have the app in their side menu; the Admin opens it on top of the unit.
             if (!Auth.IsAdmin && Shell.Current is AppShell shell) await shell.OpenAsync(AppShell.AppRoute(unit, app));
             else await Go(AppPage.Make(unit.Id, app));
-        };
-        card.GestureRecognizers.Add(tap);
+        });
         return card;
     }
 }

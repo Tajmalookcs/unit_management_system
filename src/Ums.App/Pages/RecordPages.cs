@@ -30,23 +30,79 @@ public class TaxpayersPage : BasePage
         Add(Ui.Small("One list for this unit, used by Record and Tax Liability. A taxpayer has one NTN and can have several businesses, each with its own STRN."));
         var buttons = new HorizontalStackLayout { Spacing = 10 };
         buttons.Add(Ui.Pill("+ Add taxpayer", async (_, _) => await Go(TaxpayerForms.Form(_unitId, null))));
-        buttons.Add(Ui.Pill("Import from Excel", async (_, _) => await Import(), primary: false));
+        Button? import = null;
+        import = Ui.Pill("Import from Excel", async (_, _) => await Import(import!), primary: false);
+        buttons.Add(import);
         buttons.Add(Ui.Pill("Download template", async (_, _) => await Template(), primary: false));
         Add(buttons);
 
-        var search = Ui.Input("Search by name, business, CNIC, NTN or STRN");
+        // Nothing is listed until a search is made: type and press Enter, only the matching taxpayers are shown.
+        var search = Ui.Input("Type a name, business, CNIC, NTN, STRN or address, then press Enter");
         search.Text = _search;
-        search.Completed += (_, _) => { _search = search.Text ?? ""; Redraw(); };
+        search.Completed += async (_, _) =>
+        {
+            _search = (search.Text ?? "").Trim();
+            _count.Set("Searching…", true);
+            await Task.Delay(30); // let "Searching…" show
+            FillList();
+        };
         Add(Ui.SearchBox(search));
 
-        var list = RecordService.Taxpayers(_unitId, _search);
-        Add(Ui.Small(_search.Length > 0 ? $"{list.Count} found" : $"{list.Count} taxpayers"));
-        foreach (var t in list)
+        _count = new BusyLine();
+        Add(_count);
+        _rows = new VerticalStackLayout { Spacing = 0 };
+        _rowsCard = Ui.Card(_rows, null, new Thickness(8, 4));
+        Add(_rowsCard);
+        _more = Ui.Pill("Show more", (_, _) => ShowMore(), primary: false);
+        Add(_more);
+        FillList();
+        if (_search.Length == 0) Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(250), () => search.Focus());
+    }
+
+    private const int PageSize = 100;
+    private RecordService.TaxpayerSearch? _all;
+    private List<Taxpayer> _found = new();
+    private int _shown;
+    private BusyLine _count = new();
+    private VerticalStackLayout _rows = new();
+    private View _rowsCard = new ContentView();
+    private Button _more = new();
+
+    /// <summary>Shows the taxpayers matching the search (100 at a time). An empty search shows none.</summary>
+    private void FillList()
+    {
+        _rows.Children.Clear();
+        _shown = 0;
+        if (_search.Length == 0)
+        {
+            _found = new();
+            _count.Set($"{RecordService.TaxpayerCount(_unitId):N0} taxpayers. Type a name, CNIC, NTN, STRN or address and press Enter.");
+        }
+        else
+        {
+            _all ??= RecordService.LoadSearch(_unitId); // loaded on the first search only
+            _found = _all.Find(_search);
+        }
+        ShowMore();
+    }
+
+    private void ShowMore()
+    {
+        foreach (var t in _found.Skip(_shown).Take(PageSize))
         {
             var id = t.Id;
             var sub = string.Join(" · ", new[] { t.BusinessName, t.Numbers }.Where(x => x.Length > 0));
-            Add(Ui.Row(new RowData(t.Name, sub, "", t.Status.Length > 0 ? t.Status : null), () => Go(new TaxpayerPage(_unitId, id))));
+            if (_rows.Children.Count > 0) _rows.Add(Ui.Separator());
+            _rows.Add(Ui.Row(new RowData(t.Name, sub, "", t.Status.Length > 0 ? t.Status : null) { Line2 = _all?.AddressLine(id) },
+                () => Go(new TaxpayerPage(_unitId, id))));
         }
+        _shown = Math.Min(_shown + PageSize, _found.Count);
+        _rowsCard.IsVisible = _shown > 0;
+        _more.IsVisible = _shown < _found.Count;
+        _more.Text = $"Show more ({_found.Count - _shown:N0} left)";
+        if (_search.Length > 0)
+            _count.Set(_found.Count == 0 ? "No taxpayer matches."
+                : _shown < _found.Count ? $"{_found.Count:N0} found, {_shown:N0} shown" : $"{_found.Count:N0} found");
     }
 
     private async Task Template()
@@ -63,7 +119,7 @@ public class TaxpayersPage : BasePage
         }
     }
 
-    private async Task Import()
+    private async Task Import(Button button)
     {
         try
         {
@@ -73,8 +129,10 @@ public class TaxpayersPage : BasePage
             });
             var picked = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Choose the filled taxpayers sheet", FileTypes = types });
             if (picked == null) return;
-            var plan = TaxpayerImport.Check(_unitId, picked.FullPath);
-            await Go(new TaxpayerImportPage(_unitId, plan));
+            // Reading and checking a big sheet takes a few seconds: the button says "Please wait…" meanwhile.
+            TaxpayerImportCore.Plan? plan = null;
+            await Ui.WhileBusy(button, () => { plan = TaxpayerImport.Check(_unitId, picked.FullPath); return Task.CompletedTask; });
+            if (plan != null) await Go(new TaxpayerImportPage(_unitId, plan));
         }
         catch (Exception ex)
         {
@@ -129,6 +187,16 @@ public class TaxpayerPage : BasePage
             var count = TaxService.Rows(_unitId, new TaxService.Query(TaxpayerId: _id)).Count;
             buttons.Add(Ui.Pill($"Liabilities ({count})", async (_, _) => await Go(new TaxLiabilityPage(_unitId, _id)), primary: false));
         }
+        if (UnitApps.Of(unit).Contains(UnitApps.Dak))
+        {
+            var notices = DakService.Notices(_unitId, taxpayerId: _id);
+            var overdue = notices.Count(n => n.Overdue);
+            buttons.Add(Ui.Pill($"Notices ({notices.Count(n => n.IsNotice)}{(overdue > 0 ? $", {overdue} overdue" : "")})",
+                async (_, _) => await Go(new NoticesPage(_unitId, _id)), primary: false));
+        }
+        var papers = PaperService.OfTaxpayer(_unitId, _id).Count;
+        if (papers > 0)
+            buttons.Add(Ui.Pill($"Papers ({papers})", async (_, _) => await Go(PapersPage.OfTaxpayer(_unitId, t)), primary: false));
         Add(buttons);
 
         var businesses = RecordService.BusinessesOf(_id);
@@ -296,11 +364,12 @@ public class RecordPage : BasePage
 /// <summary>Add / edit forms for files.</summary>
 public static class FileForms
 {
-    private const string NewTaxpayer = "— New taxpayer (fill in below) —";
 
-    public static Page MiscFile(Guid unitId, OfficeFile? file)
+    /// <param name="onSaved">For a new file made while choosing a DAK paper's file: runs with the new file after saving.</param>
+    public static Page MiscFile(Guid unitId, OfficeFile? file, Func<Guid, Task>? onSaved = null)
     {
         bool canEdit = file == null || Auth.CanEdit(file);
+        Guid savedId = Guid.Empty;
         return new FormPage(file == null ? "Add Misc. file" : $"File {file.FileNo}", f =>
         {
             if (!canEdit) f.Note("A Clerk can change only the entries they made.");
@@ -309,47 +378,57 @@ public static class FileForms
             f.Text("status", "Status", "e.g. Active, Closed", value: file?.Status);
         }, file == null ? "Save file" : "Save changes", f =>
         {
-            RecordService.SaveMiscFile(unitId, file?.Id, f.Get("fileno"), f.Get("title"), f.Get("status"));
+            savedId = RecordService.SaveMiscFile(unitId, file?.Id, f.Get("fileno"), f.Get("title"), f.Get("status"));
             return null;
-        }, file == null || !canEdit ? null : () => RecordService.DeleteFile(file.Id));
+        }, file == null || !canEdit ? null : () => RecordService.DeleteFile(file.Id))
+        {
+            AfterSave = onSaved == null ? null : async f =>
+            {
+                await f.Navigation.PopAsync();
+                await onSaved(savedId);
+            }
+        };
     }
 
-    public static Page TaxpayerFile(Guid unitId, OfficeFile? file)
+    /// <param name="taxpayerId">For a new file: the taxpayer to fill in.</param>
+    /// <param name="onSaved">For a new file made while choosing a DAK paper's file: runs with the new file after saving.</param>
+    public static Page TaxpayerFile(Guid unitId, OfficeFile? file, Guid? taxpayerId = null, Func<Guid, Task>? onSaved = null)
     {
         bool canEdit = file == null || Auth.CanEdit(file);
-        var taxpayers = RecordService.Taxpayers(unitId);
-        var choices = new List<string>();
-        if (file == null) choices.Add(NewTaxpayer);
-        choices.AddRange(taxpayers.Select(t => $"{t.Name} · {t.Numbers}"));
-        int selected = file?.TaxpayerId is Guid tid ? Math.Max(0, taxpayers.FindIndex(t => t.Id == tid)) : 0;
-
+        var taxpayer = new TaxpayerField(unitId, file?.TaxpayerId ?? taxpayerId);
+        Guid savedId = Guid.Empty;
         return new FormPage(file == null ? "Add Taxpayer file" : $"File {file.FileNo}", f =>
         {
             if (!canEdit) f.Note("A Clerk can change only the entries they made.");
             f.Text("fileno", "File number", "e.g. REC/05/123", value: file?.FileNo);
-            f.Choice("taxpayer", "Taxpayer", choices, selected);
+            taxpayer.AddTo(f, "Taxpayer", file == null ? "— New taxpayer (fill in below) —" : "— Choose the taxpayer —", canClear: file == null);
             f.Text("status", "Short file status", "e.g. Under audit, Closed", value: file?.Status);
             if (file == null)
             {
-                f.Section("New taxpayer (only when \"New taxpayer\" is chosen above)");
+                f.Section("New taxpayer (only when no taxpayer is chosen above)");
                 TaxpayerForms.Fields(f, null, "tp_");
                 f.Text("tp_status", "Taxpayer status", "e.g. Active, Inactive, Non-filer");
             }
         }, file == null ? "Save file" : "Save changes", f =>
         {
-            var index = f.Index("taxpayer");
-            if (index < 0 || choices.Count == 0) return "Please choose the taxpayer, or add one first.";
             if (RecordService.FileNoProblem(unitId, file?.Id, f.Get("fileno")) is string problem) return problem;
 
-            Guid taxpayerId;
-            if (file == null && index == 0)
-                taxpayerId = RecordService.SaveTaxpayer(unitId, null, TaxpayerForms.Read(f, f.Get("tp_status"), "tp_"), f.Confirmed);
-            else
-                taxpayerId = taxpayers[file == null ? index - 1 : index].Id;
+            Guid tpId;
+            if (taxpayer.TaxpayerId is Guid chosen) tpId = chosen;
+            else if (file == null)
+                tpId = RecordService.SaveTaxpayer(unitId, null, TaxpayerForms.Read(f, f.Get("tp_status"), "tp_"), f.Confirmed);
+            else return "Please choose the taxpayer (Choose button).";
 
-            RecordService.SaveTaxpayerFile(unitId, file?.Id, f.Get("fileno"), taxpayerId, f.Get("status"));
+            savedId = RecordService.SaveTaxpayerFile(unitId, file?.Id, f.Get("fileno"), tpId, f.Get("status"));
             return null;
-        }, file == null || !canEdit ? null : () => RecordService.DeleteFile(file.Id));
+        }, file == null || !canEdit ? null : () => RecordService.DeleteFile(file.Id))
+        {
+            AfterSave = onSaved == null ? null : async f =>
+            {
+                await f.Navigation.PopAsync();
+                await onSaved(savedId);
+            }
+        };
     }
 }
 
@@ -415,6 +494,7 @@ public class FilePage : BasePage
             await Go(f.FileType == FileTypes.Taxpayer ? FileForms.TaxpayerFile(f.UnitId, f) : FileForms.MiscFile(f.UnitId, f)), primary: false));
         if (row.Taxpayer is Taxpayer tp)
             buttons.Add(Ui.Pill("Taxpayer", async (_, _) => await Go(new TaxpayerPage(f.UnitId, tp.Id)), primary: false));
+        buttons.Add(Ui.Pill($"Papers in file ({PaperService.CountInFile(f.Id)})", async (_, _) => await Go(PapersPage.OfFile(f.UnitId, f.Id)), primary: false));
         Add(buttons);
 
         Add(Ui.H2("Movement history"));
